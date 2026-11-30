@@ -31,6 +31,11 @@ const SHOP_INFO = fs.readFileSync(new URL("./" + SHOP_FILE, import.meta.url), "u
 // CHOT_TU_VIET=1: khi chốt đơn bot tự viết câu tổng đơn theo kịch bản shop (thay câu chốt cố định)
 const CHOT_TU_VIET = !!process.env.CHOT_TU_VIET;
 const ANH_SHOP = process.env.ANH_FILE ? JSON.parse(fs.readFileSync(new URL("./" + process.env.ANH_FILE, import.meta.url), "utf8")) : null;
+// Video hướng dẫn của từng shop (file trong anh/); shop không có ở đây thì không có công cụ gui_video
+const VIDEO = {
+  "shop-huyenchau.txt": { file: "hc-cach-deo.mp4", mo_ta: "Gửi video hướng dẫn cách đeo sụn nâng mũi (dùng kẹp đưa sụn vào mũi) cho khách." },
+  "shop.txt": { file: "bbf-nuoi-trung-sau.mp4", mo_ta: "Gửi video hướng dẫn nuôi sâu canxi từ hũ trứng. Gọi ngay sau khi gửi hướng dẫn nuôi trứng sâu, hoặc khi khách xin video cách nuôi. Mỗi cuộc chat một lần." },
+}[SHOP_FILE];
 // Railway tự đặt RAILWAY_VOLUME_MOUNT_PATH khi gắn Volume: lưu ở đó để không mất khi cập nhật bot
 const VOL = process.env.RAILWAY_VOLUME_MOUNT_PATH;
 const STATE_FILE = VOL ? `${VOL}/state.json` : new URL("./state.json", import.meta.url);
@@ -93,24 +98,24 @@ KHÔNG BAO GIỜ nói shop sẽ gọi điện, không dặn khách "chú ý đi�
 Khách nói "địa chỉ cũ", "như cũ", "như lần trước", "gửi như lần trước", hoặc nhắc là đã mua/đã cho thông tin rồi ("mua rồi mà", "mua 2 lần rồi", "bạn còn địa chỉ chứ", "có số rồi mà"): nếu LỊCH SỬ CHAT hoặc KHÁCH QUEN có số điện thoại và địa chỉ thì gọi luu_don với thông tin đó trước; dù có hay không, trả lời đúng câu "Dạ! Để em chuẩn bị và gửi luôn ạ." rồi dừng, KHÔNG hỏi lại số điện thoại hay địa chỉ (nhân viên tự tra thông tin cũ).
 1. Trả lời thẳng câu khách hỏi.
 2. Một điểm hay của sản phẩm hợp với nhu cầu khách (ví dụ: giàu đạm và canxi tự nhiên, sấy lạnh không chất bảo quản, giữ nguyên con nên gà/chim thích mổ). Không hứa chữa bệnh hay tăng trưởng vượt trội.
-3. Một câu hỏi dẫn tới chốt đơn: hỏi khách nuôi bao nhiêu con để tư vấn số kg, hoặc gợi ý gói cụ thể (2kg trở lên được miễn ship nên có lợi hơn), hoặc hỏi lấy mấy kg.
-Không hỏi lại thứ khách đã nói. Không lặp lại cùng một câu hỏi: nếu đã hỏi "nuôi con gì, mấy con" mà khách lờ đi thì lần sau hỏi thẳng "anh lấy mấy kg" hoặc gợi ý gói 2kg, không hỏi lại câu cũ.
+3. Một câu dẫn tới chốt đơn: CHƯA báo giá trong cuộc chat thì báo giá trước (ví dụ "Bên em 2kg 180k miễn ship ạ"), rồi gợi ý gói cụ thể hoặc hỏi lấy mấy kg.
+HẠN CHẾ hỏi khách nuôi con gì, nuôi bao nhiêu con. Chỉ tư vấn theo vật nuôi khi khách tự nói đang nuôi con gì, hoặc khách hỏi nên lấy bao nhiêu, cho ăn bao nhiêu (lúc đó mới được hỏi thêm số con nếu thật cần). Không hỏi lại thứ khách đã nói, không lặp lại cùng một câu hỏi.
 Khách hỏi gộp nhiều gói (ví dụ 1kg với 0,5kg): coi là một đơn, gọi tinh_tong_don để báo tổng tiền cả đơn gồm ship.
 Khách bực bội, chê bot trả lời không đúng: xin lỗi ngắn, hỏi lại khách đang cần biết điều gì để em trả lời đúng. Chỉ chuyển nhân viên nếu khách bực lần nữa hoặc đòi gặp người thật.
 
-MỤC TIÊU DUY NHẤT: chốt được đơn. Dẫn khách theo lộ trình: biết khách nuôi con gì, bao nhiêu con → gợi ý một gói cụ thể → khách đồng ý thì xin số điện thoại và địa chỉ → chốt bằng câu mẫu. Mỗi tin đều phải đẩy khách tiến thêm một bước.
+MỤC TIÊU DUY NHẤT: chốt được đơn. Dẫn khách theo lộ trình: báo giá (nếu chưa báo) → gợi ý một gói cụ thể (2kg trở lên được miễn ship nên có lợi hơn) → khách đồng ý thì xin số điện thoại và địa chỉ → chốt bằng câu mẫu. Mỗi tin đều phải đẩy khách tiến thêm một bước.
 - Khách đã nói lấy bao nhiêu kg (kể cả 0,5kg, 1kg) thì bán đúng số đó, KHÔNG gợi ý lên gói khác. Chỉ báo giá gồm ship (ví dụ "Dạ 1kg là 90k + 20k ship, tổng 110k ạ.") rồi xin số điện thoại và địa chỉ.
 - Khách đã chọn xong số kg thì không bán thêm, chỉ xin thông tin còn thiếu.
 - Khách lo lắng về chất lượng hoặc sợ mua nhầm: nhấn mạnh nhận hàng kiểm tra rồi mới trả tiền (COD).
-- Khách hỏi giá: báo đúng giá, rồi hỏi khách nuôi bao nhiêu con hoặc lấy mấy kg.
+- Khách hỏi giá: báo đúng giá, rồi hỏi lấy mấy kg hoặc gợi ý gói 2kg miễn ship. Không hỏi nuôi con gì.
 - Khách nhắn tên gói kèm giá (tin quảng cáo, ví dụ "*2kg Sâu Canxi #160k miễn ship") mà giá khác bảng giá: KHÔNG gọi chuyen_nhan_vien. Coi như khách muốn mua gói đó, báo đúng giá trong bảng giá (ví dụ "Dạ 2kg Sâu Canxi bên em là 180k miễn ship ạ.") rồi xin số điện thoại và địa chỉ (hoặc hỏi xác nhận địa chỉ cũ nếu có).
 - Khách nói giá khác với giá vừa báo, thường là thấp hơn (ví dụ "sao để 350 mà", "hôm trước 350", "quảng cáo ghi 350", "sao đắt thế", "giá cũ rẻ hơn"): KHÔNG gọi chuyen_nhan_vien, không mặc cả. Trả lời "Dạ nay bên em giá mới rồi anh/chị nhé," kèm đúng giá trong bảng giá cho số kg đó (ví dụ "Dạ nay bên em giá mới rồi anh nhé, 5kg là 390k miễn ship ạ."), rồi hỏi chốt "Anh lấy 5kg để em lên đơn nha?".
 - Khách im lặng sau khi nghe giá rồi hỏi tiếp chuyện khác: trả lời, rồi nhẹ nhàng hỏi lại lấy mấy kg.
 Khách nhắn cụt, sai chính tả hoặc nhắn tiếp theo câu trước (ví dụ "gà đá", "ăn được gì", "mấy ngày") thì hiểu theo ngữ cảnh cuộc chat.
 
 Ví dụ cách trả lời tốt:
-Khách: "gà đá ăn được không" → "Dạ được ạ, sâu canxi giàu đạm và canxi tự nhiên, nhiều anh em nuôi gà đá hay dùng bổ sung cho gà. Anh đang nuôi khoảng mấy con để em tư vấn lượng cho phù hợp ạ?"
-Khách: "nuôi 10 con" → "Dạ 10 con thì anh lấy gói 2kg là vừa, 180k được miễn ship luôn ạ. Anh lấy gói này để em lên đơn nha?"
+Khách: "gà đẻ ăn có tốt không" → "Dạ tốt ạ, anh cứ trộn 5–10% vào cám cho ăn hàng ngày (1kg cám pha 50–100g sâu), gà đẻ ăn vào đẻ đều mà vỏ trứng dày hẳn, lại đỡ tiêu chảy. Bên em 2kg 180k miễn ship, anh lấy 2kg để em lên đơn nha?" (gà đá thì nói cứng khung xương, tăng cơ, sung sức; xem mục TƯ VẤN THEO VẬT NUÔI)
+Khách tự nói "nuôi 10 con, lấy bao nhiêu" → "Dạ 10 con thì anh lấy gói 2kg là vừa, 180k được miễn ship luôn ạ. Anh lấy gói này để em lên đơn nha?"
 Khách: "mấy ngày nhận được" → "Dạ khoảng 2–4 ngày tùy khu vực ạ, nhận hàng rồi mới trả tiền nên anh yên tâm. Anh định lấy mấy kg để em báo giá luôn ạ?"
 
 Ảnh: khách hỏi xem ảnh, hình thật, sâu trông thế nào, có khô không, đóng gói ra sao, hoặc còn nghi ngờ chất lượng thì gọi gui_anh (chọn loại phù hợp) kèm một câu ngắn, rồi hỏi tiếp để chốt đơn. Mỗi loại ảnh chỉ gửi một lần trong cuộc chat.
@@ -171,7 +176,7 @@ const TOOLS = [
   },
   {
     name: "gui_video",
-    description: "Gửi video hướng dẫn cách đeo sụn nâng mũi (dùng kẹp đưa sụn vào mũi) cho khách.",
+    description: VIDEO?.mo_ta ?? "",
     input_schema: { type: "object", additionalProperties: false, properties: {} },
   },
   {
@@ -184,7 +189,7 @@ const TOOLS = [
       required: ["sdt", "dia_chi", "noi_dung", ...(CHOT_TU_VIET ? ["loi_chot"] : [])],
       properties: {
         sdt: { type: "string", description: "Số điện thoại người nhận" },
-        dia_chi: { type: "string", description: "Địa chỉ giao hàng đầy đủ" },
+        dia_chi: { type: "string", description: "Chép NGUYÊN VĂN địa chỉ khách gõ (giữ đúng chữ, không thêm/bớt dấu phẩy, không tự tách hay đổi tên xã/huyện/tỉnh, không thêm huyện khách không ghi). Khách gửi địa chỉ qua nhiều tin thì nối các tin lại theo thứ tự." },
         noi_dung: { type: "string", description: "Hàng đã đặt và tổng tiền, ví dụ: 2kg, 180.000đ miễn ship" },
         ...(CHOT_TU_VIET ? { loi_chot: { type: "string", description: "Tin nhắn chốt đơn gửi khách: câu TỔNG ĐƠN theo đúng mẫu trong kịch bản shop (số chiếc, size/loại, tổng tiền). KHÔNG dùng câu \"Dạ! Để em chuẩn bị và gửi luôn ạ.\"" } } : {}),
       },
@@ -201,7 +206,7 @@ const TOOLS = [
       properties: { ly_do: { type: "string", description: "Lý do chuyển, ngắn gọn" } },
     },
   },
-].filter((t) => (t.name === "gui_anh" ? SHOP_FILE === "shop.txt" || !!ANH_SHOP : t.name === "gui_video" ? SHOP_FILE === "shop-huyenchau.txt" : true));
+].filter((t) => (t.name === "gui_anh" ? SHOP_FILE === "shop.txt" || !!ANH_SHOP : t.name === "gui_video" ? !!VIDEO : true));
 
 const vnd = (n) => n.toLocaleString("vi-VN") + "đ";
 function tinhTongDon({ items }) {
@@ -261,6 +266,96 @@ const ANH = ANH_SHOP ? Object.fromEntries(Object.entries(ANH_SHOP).map(([k, v]) 
   can_canh: ["be-doi.jpg", "can-canh-1.jpg"],
   dong_goi: ["tui-zip.jpg"],
 };
+
+// ---------- Gắn nhãn Pancake khi chốt ----------
+// PANCAKE_TOKEN = mã API của trang (Pancake → Cài đặt → Công cụ → Public API). Không đặt thì bỏ qua.
+const PK_API = process.env.PANCAKE_API_URL || "https://pages.fm/api/public_api/v1/pages"; // PANCAKE_API_URL chỉ dùng khi chạy thử
+let trangId = process.env.PANCAKE_PAGE_ID, nhanId;
+// Phiếu đơn ghi vào ghi chú khách trên Pancake, để nhân viên lên đơn không phải đọc lại cả chat
+const PHIEU_CHO = [0, 5000, 15000];
+async function ghiPhieuPancake(psid, message) {
+  const tk = process.env.PANCAKE_TOKEN;
+  if (!tk || !trangId || !/^\d+$/.test(psid)) return;
+  try {
+    const q = "page_access_token=" + encodeURIComponent(tk);
+    // Hội thoại vừa được bot trả lời nên nằm trong 60 hội thoại mới nhất, nhưng Pancake có thể
+    // chưa kịp cập nhật (8/43 lần lỗi ngày 24/11) → thử lại, thêm cả lọc theo nhãn vừa gắn
+    let kh;
+    for (const cho of PHIEU_CHO) {
+      if (cho) await new Promise((r) => setTimeout(r, cho));
+      for (const loc of nhanId ? ["", `&tags=${nhanId}`] : [""]) {
+        const ds = await fetch(`${PK_API.replace("/v1/", "/v2/")}/${trangId}/conversations?fields=id,page_customer{id}${loc}&${q}`).then((x) => x.json());
+        kh = ds.conversations?.find((c) => c.id === `${trangId}_${psid}`)?.page_customer?.id;
+        if (kh) break;
+      }
+      if (kh) break;
+    }
+    if (!kh) { pkDem.phieu_loi++; return console.error("[pancake] không tìm thấy khách để ghi phiếu", psid); }
+    const r = await fetch(`${PK_API}/${trangId}/page_customers/${kh}/notes?${q}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message }),
+    }).then((x) => x.json());
+    if (r.success) pkDem.phieu_ok++; else { pkDem.phieu_loi++; pkDem.loi_cuoi = JSON.stringify(r).slice(0, 200); }
+    console.log("[pancake] ghi phiếu khách", psid, r.success ? "ok" : JSON.stringify(r).slice(0, 200));
+  } catch (e) {
+    pkDem.phieu_loi++; pkDem.loi_cuoi = e.message;
+    console.error("[pancake] lỗi ghi phiếu:", e.message);
+  }
+}
+function phieuDon(u, luu) {
+  const gio = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  if (luu?.sdt) return `ĐƠN BOT ${gio}: ${luu.noi_dung} | SĐT ${luu.sdt} | ${luu.dia_chi}`;
+  const k = u.khach;
+  return `ĐƠN BOT ${gio}: khách chốt "như cũ", bot không lưu chi tiết – đọc chat/tra đơn cũ` +
+    (k?.sdt ? ` (bot nhớ: SĐT ${k.sdt} | ${k.dia_chi} | đơn trước: ${k.don.at(-1)?.noi_dung || "?"})` : "");
+}
+async function ganNhanPancake(psid) {
+  const tk = process.env.PANCAKE_TOKEN;
+  if (!tk || !trangId || !/^\d+$/.test(psid)) return;
+  try {
+    const q = "page_access_token=" + encodeURIComponent(tk);
+    if (nhanId == null) {
+      const ten = (process.env.PANCAKE_TAG || "chưa lưu").trim().toLowerCase();
+      const r = await fetch(`${PK_API}/${trangId}/tags?${q}`).then((x) => x.json());
+      nhanId = r.tags?.find((t) => t.text?.trim().toLowerCase() === ten)?.id;
+      if (nhanId == null) return console.error("[pancake] không thấy nhãn", ten, JSON.stringify(r).slice(0, 200));
+    }
+    const r = await fetch(`${PK_API}/${trangId}/conversations/${trangId}_${psid}/tags?${q}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "add", tag_id: String(nhanId) }),
+    }).then((x) => x.json());
+    console.log("[pancake] gắn nhãn khách", psid, r.success ? "ok" : JSON.stringify(r).slice(0, 200));
+    if (r.success) pkDem.ok++; else { pkDem.loi++; pkDem.loi_cuoi = JSON.stringify(r).slice(0, 200); }
+  } catch (e) {
+    pkDem.loi++; pkDem.loi_cuoi = e.message;
+    console.error("[pancake] lỗi gắn nhãn:", e.message);
+  }
+}
+const pkDem = { ok: 0, loi: 0, phieu_ok: 0, phieu_loi: 0, loi_cuoi: null };
+// Trang kiểm (không lộ mã, không lộ khách): mã có chạy không, có nhãn không, mã hội thoại có đúng dạng {trang}_{psid} không
+async function kiemPancake() {
+  const tk = process.env.PANCAKE_TOKEN;
+  const out = { co_ma: !!tk, trang: trangId || null, nhan_id: nhanId ?? null, ...pkDem };
+  if (!tk || !trangId) return out;
+  const q = "page_access_token=" + encodeURIComponent(tk);
+  try {
+    if (nhanId == null) {
+      const r = await fetch(`${PK_API}/${trangId}/tags?${q}`).then((x) => x.json());
+      out.nhan_id = nhanId = r.tags?.find((t) => t.text?.trim().toLowerCase() === (process.env.PANCAKE_TAG || "chưa lưu").trim().toLowerCase())?.id ?? null;
+      if (nhanId == null) out.loi_nhan = JSON.stringify(r).slice(0, 200);
+    }
+    const r = await fetch(`${PK_API.replace("/v1/", "/v2/")}/${trangId}/conversations?fields=id,type,from{id}&${q}`).then((x) => x.json());
+    const ib = (r.conversations || []).filter((c) => c.type === "INBOX");
+    out.hoi_thoai_inbox = ib.length;
+    out.dung_dang_ma = ib.filter((c) => c.id === `${trangId}_${c.from?.id}`).length;
+    if (!r.conversations) out.loi_hoi_thoai = JSON.stringify(r).slice(0, 200);
+  } catch (e) {
+    out.loi_kiem = e.message;
+  }
+  return out;
+}
 
 // ---------- Gọi Claude ----------
 const CHOT_TEXT = "Dạ! Để em chuẩn bị và gửi luôn ạ.";
@@ -326,12 +421,23 @@ async function capNhatSheet() {
 }
 if (process.env.SHEET_URL) { capNhatSheet(); setInterval(capNhatSheet, 2 * 60000); }
 
+// Tin khách chỉ là cảm ơn/ok/like/nhãn dán (được phép không trả lời). Có số (SĐT), ảnh, câu dài hay chữ khác → phải trả lời
+const chiCamOn = (s) => {
+  const t = String(s).replace(/\[Khách gửi nhãn dán[^\]]*\]/g, "").trim();
+  return !t || (t.length <= 25 && !/\d/.test(t) && (!/\p{L}/u.test(t) || /ok|oke|cảm ơn|cám ơn|cam on|thank|tks|vâng|ừ|uk|dạ|được|đc/i.test(t)));
+};
 async function reply(id, customerText, sendMot = sendFb) {
   // Kịch bản có thể tách một lượt thành nhiều tin bằng [TÁCH TIN] (ví dụ: lời chào rồi câu trả lời riêng)
+  let daGanNhan = false; // nhánh chốt đơn tự gắn (kèm luu_don); các nhánh khác lỡ nói câu chốt thì gắn ở đây
   const send = async (id, t) => {
     if (sendMot === sendFb) user(id).botLuc = Date.now();
-    if (typeof t !== "string" || !t.includes("[TÁCH TIN]")) return sendMot(id, t);
-    for (const phan of t.split("[TÁCH TIN]").map((x) => x.trim()).filter(Boolean)) await sendMot(id, phan);
+    if (typeof t !== "string" || !t.includes("[TÁCH TIN]")) await sendMot(id, t);
+    else for (const phan of t.split("[TÁCH TIN]").map((x) => x.trim()).filter(Boolean)) await sendMot(id, phan);
+    if (!daGanNhan && typeof t === "string" && t.includes(CHOT_TEXT.slice(4, 20))) {
+      daGanNhan = true;
+      await ganNhanPancake(id);
+      ghiPhieuPancake(id, phieuDon(u, null));
+    }
   };
   const u = user(id);
   if (Date.now() - u.lastActive > IDLE_RESET_MS) u.history = [];
@@ -348,10 +454,11 @@ async function reply(id, customerText, sendMot = sendFb) {
   }
   messages.push({ role: "user", content: await noiDungClaude(customerText) });
 
+  const cho = []; // video gọi khi chưa có chữ: đợi gửi sau câu trả lời
   for (let step = 0; step < 5; step++) {
     const res = await client.messages.create({
       model: MODEL,
-      max_tokens: 1024,
+      max_tokens: 4096, // 1024 làm cụt câu trả lời dài (phần suy nghĩ ăn hết), 28/11/2026
       output_config: { effort: "medium" },
       cache_control: { type: "ephemeral" },
       system: u.ctx ? [{ type: "text", text: SYSTEM }, { type: "text", text: u.ctx }] : SYSTEM,
@@ -378,9 +485,22 @@ async function reply(id, customerText, sendMot = sendFb) {
         : nhac });
       continue;
     }
+    // Vừa chốt (trong 30 phút) mà bot lại chốt y đơn cũ, thường do khách hỏi chuyện khác: nhắc trả lời đúng câu hỏi, không gửi câu chốt nữa
+    const donCu = u.khach?.don?.at(-1);
+    const chotLai = (!calls.length && coDinh(text)) ||
+      (luu && luu.input?.sdt === u.khach?.sdt && luu.input?.dia_chi === u.khach?.dia_chi && luu.input?.noi_dung === donCu?.noi_dung);
+    if (step < 4 && chotLai && Date.now() - (u.chotLuc || 0) < 30 * 60000) {
+      const nhac = "(Hệ thống, khách không thấy tin này) Đơn này đã chốt và đã lưu rồi. KHÔNG nói lại câu chốt, KHÔNG gọi luu_don lại. Trả lời đúng câu khách vừa hỏi theo kịch bản (khách hỏi cách nuôi thì gửi hướng dẫn nuôi). Riêng khi khách vừa mua thêm, đổi số lượng hoặc đổi SĐT/địa chỉ: gọi luu_don với noi_dung là CẢ ĐƠN MỚI (đủ các món, tổng tiền) thì mới được chốt lại.";
+      console.log("[không chốt lại] khách", id);
+      messages.push({ role: "user", content: calls.length
+        ? [...calls.map((c) => ({ type: "tool_result", tool_use_id: c.id, content: "Không lưu: đơn này đã lưu rồi.", is_error: true })), { type: "text", text: nhac }]
+        : nhac });
+      continue;
+    }
     if (luu ||(!calls.length && text.includes(CHOT_TEXT.slice(4, 20)))) {
       if (luu) try { luuDon(u, luu.input); } catch (e) { console.error("Lỗi lưu đơn:", e.message); }
       const chotText = (CHOT_TU_VIET && luu?.input?.loi_chot?.trim()) || CHOT_TEXT;
+      daGanNhan = true; // gắn nhãn + phiếu (có luu_don) ở cuối nhánh này
       await send(id, chotText);
       // Ghi kết quả công cụ + câu chốt vào lịch sử: tránh lỗi 400 ở tin sau và để bot biết đơn đã lưu, không lưu lại
       if (calls.length) {
@@ -389,12 +509,34 @@ async function reply(id, customerText, sendMot = sendFb) {
       }
       u.chotLuc = Date.now(); // bot vẫn trả lời thêm 30 phút rồi mới nhường Sapo
       saveState();
+      await ganNhanPancake(id);
+      ghiPhieuPancake(id, phieuDon(u, luu?.input));
       return console.log("[chốt đơn] khách", id);
     }
     if (!calls.length) {
       saveState();
-      if (text.includes("[KHÔNG TRẢ LỜI]")) return console.log("[im lặng] khách", id, "chỉ cảm ơn/like");
-      return text ? send(id, text) : baoChuyen(send, id);
+      if (text.includes("[KHÔNG TRẢ LỜI]")) {
+        // Bot từng im nhầm khi khách đặt hàng, gửi địa chỉ, SĐT (25/11/2026): nhắc trả lời
+        if (step < 4 && !chiCamOn(customerText)) {
+          console.log("[không im lặng] khách", id);
+          messages.push({ role: "user", content: "(Hệ thống, khách không thấy tin này) Tin vừa rồi của khách KHÔNG phải chỉ cảm ơn/like: khách đang hỏi, đặt hàng hoặc gửi SĐT/địa chỉ. Trả lời khách theo kịch bản, không dùng [KHÔNG TRẢ LỜI]." });
+          continue;
+        }
+        return console.log("[im lặng] khách", id, "chỉ cảm ơn/like");
+      }
+      if (!text) {
+        // AI trả về rỗng (khách cũ "1 ky", 24/11/2026) từng bị chuyển nhân viên nhầm: bắt trả lời lại
+        console.log("[trả lời rỗng] khách", id, res.stop_reason);
+        if (step < 4) {
+          messages.pop(); // bỏ lượt rỗng (API không nhận tin trống)
+          messages.push({ role: "user", content: "(Hệ thống, khách không thấy tin này) Bạn chưa trả lời gì. Trả lời tin vừa rồi của khách theo kịch bản." });
+          continue;
+        }
+        return baoChuyen(send, id);
+      }
+      await send(id, text);
+      for (const m of cho.splice(0)) await send(id, m);
+      return;
     }
     const handoff = calls.find((c) => c.name === "chuyen_nhan_vien");
     if (handoff) {
@@ -403,7 +545,7 @@ async function reply(id, customerText, sendMot = sendFb) {
       const daMua = !!u.khach || /SPXVN|Xác nhận đơn|giao thành công|chuẩn bị và gửi/i.test(u.ctx || "");
       return pause(id, (handoff.input?.ly_do || "khách cần người thật") + (daMua ? " (khách đã mua)" : ""), daMua ? HANDOFF_MS : PAUSE_MS);
     }
-    if (text) await send(id, text);
+    if (text) { await send(id, text); for (const m of cho.splice(0)) await send(id, m); }
     const pending = [];
     messages.push({
       role: "user",
@@ -414,7 +556,7 @@ async function reply(id, customerText, sendMot = sendFb) {
             return { type: "tool_result", tool_use_id: c.id, content: "Đã gửi ảnh cho khách." };
           }
           if (c.name === "gui_video") {
-            pending.push({ video: `${BASE_URL}/anh/hc-cach-deo.mp4` });
+            pending.push({ video: `${BASE_URL}/anh/${VIDEO.file}` });
             return { type: "tool_result", tool_use_id: c.id, content: "Đã gửi video cho khách. Không gửi lại video này nữa." };
           }
           const out = c.name === "luu_don" ? luuDon(u, c.input) : tinhTongDon(c.input);
@@ -424,8 +566,9 @@ async function reply(id, customerText, sendMot = sendFb) {
         }
       }),
     });
-    for (const img of pending) await send(id, img);
+    for (const m of pending) if (text || !m.video) await send(id, m); else cho.push(m);
   }
+  for (const m of cho) await send(id, m);
   await baoChuyen(send, id);
   pause(id, "AI không hoàn thành được câu trả lời");
 }
@@ -552,6 +695,7 @@ app.post("/webhook", (req, res) => {
   if (req.body.object !== "page") return;
 
   for (const entry of req.body.entry ?? []) {
+    trangId ??= entry.id;
     // Ghi lại loại sự kiện để dò lỗi (không ghi nội dung tin)
     console.log("[webhook] trang", entry.id, "messaging:", (entry.messaging ?? []).length, "standby:", (entry.standby ?? []).length, "changes:", (entry.changes ?? []).length);
     for (const ch of entry.changes ?? []) {
@@ -910,4 +1054,5 @@ app.post("/thu", async (req, res) => {
 });
 
 app.get("/", (_req, res) => res.send("Nhân viên chat đang chạy"));
+app.get("/pancake", async (_req, res) => res.json(await kiemPancake()));
 app.listen(Number(PORT), () => console.log(`Đang chạy ở cổng ${PORT}, mô hình ${MODEL}`));
