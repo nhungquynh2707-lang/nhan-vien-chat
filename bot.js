@@ -459,10 +459,12 @@ async function reply(id, customerText, sendMot = sendFb) {
       max_tokens: 4096, // 1024 làm cụt câu trả lời dài (phần suy nghĩ ăn hết), 28/11/2026
       output_config: { effort: "medium" },
       cache_control: { type: "ephemeral" },
-      system: u.ctx ? [{ type: "text", text: SYSTEM }, { type: "text", text: u.ctx }] : SYSTEM,
+      // SYSTEM giống nhau cho mọi khách: cache riêng 1 giờ để khách mới đọc lại từ cache (rẻ ~10 lần) thay vì trả đủ giá cả kịch bản
+      system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral", ttl: "1h" } }, ...(u.ctx ? [{ type: "text", text: u.ctx }] : [])],
       tools: TOOLS,
       messages,
     });
+    const us = res.usage; console.log("[token] khách", id, "vào", us?.input_tokens, "cache đọc", us?.cache_read_input_tokens, "cache ghi", us?.cache_creation_input_tokens, "ra", us?.output_tokens);
     messages.push({ role: "assistant", content: res.content });
     const text = res.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
 
@@ -793,7 +795,7 @@ async function soanBinhLuan(binhLuan, baiViet = "") {
     model: MODEL,
     max_tokens: 600,
     // Dùng chung hướng dẫn với Messenger để trả lời bình luận giống hệt khi khách nhắn tin
-    system: `${SYSTEM}\n\nLƯỢT NÀY LÀ BÌNH LUẬN công khai dưới bài viết, không phải tin nhắn: làm theo mục TRẢ LỜI BÌNH LUẬN và gọi công cụ ${TOOL_BL.name}.`,
+    system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral", ttl: "1h" } }, { type: "text", text: `LƯỢT NÀY LÀ BÌNH LUẬN công khai dưới bài viết, không phải tin nhắn: làm theo mục TRẢ LỜI BÌNH LUẬN và gọi công cụ ${TOOL_BL.name}.` }],
     tools: [TOOL_BL],
     tool_choice: { type: "tool", name: TOOL_BL.name },
     messages: [{ role: "user", content: `Bài viết: ${baiViet.slice(0, 300) || "(không rõ)"}\nBình luận của khách: ${binhLuan}` }],
