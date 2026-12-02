@@ -326,7 +326,7 @@ function phieuDon(u, luu) {
   return `ĐƠN BOT ${gio}: khách chốt "như cũ", bot không lưu chi tiết – đọc chat/tra đơn cũ` +
     (k?.sdt ? ` (bot nhớ: SĐT ${k.sdt} | ${k.dia_chi} | đơn trước: ${k.don.at(-1)?.noi_dung || "?"})` : "");
 }
-async function ganNhanPancake(psid) {
+async function ganNhanPancake(psid, lan = 0) {
   const tk = process.env.PANCAKE_TOKEN;
   if (!tk || !trangId || !/^\d+$/.test(psid)) return;
   try {
@@ -342,6 +342,8 @@ async function ganNhanPancake(psid) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "add", tag_id: String(nhanId) }),
     }).then((x) => x.json());
+    // Nhãn bị xóa rồi tạo lại trên Pancake thì mã nhãn đổi: tìm lại mã và gắn lần nữa
+    if (!r.success && !lan && /tag_id_not_found/.test(JSON.stringify(r))) { nhanId = null; return ganNhanPancake(psid, 1); }
     console.log("[pancake] gắn nhãn khách", psid, r.success ? "ok" : JSON.stringify(r).slice(0, 200));
     if (r.success) pkDem.ok++; else { pkDem.loi++; pkDem.loi_cuoi = JSON.stringify(r).slice(0, 200); }
   } catch (e) {
