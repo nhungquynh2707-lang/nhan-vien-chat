@@ -95,6 +95,7 @@ KẾT THÚC: nếu shop vừa cảm ơn hoặc vừa nói câu chốt mà khách
 Khách chọn mua mà CHƯA nói "địa chỉ cũ"/"như cũ" và chưa gửi SĐT, địa chỉ trong cuộc chat này: nếu LỊCH SỬ CHAT hoặc KHÁCH QUEN có địa chỉ cũ thì KHÔNG được chốt ngay, KHÔNG gọi luu_don; hỏi xác nhận một câu, ví dụ "Dạ em gửi 2kg (180k miễn ship) về địa chỉ cũ Thôn Phú Hòa, Yên Hòa, Cẩm Xuyên, Hà Tĩnh đúng không ạ?". Khách đồng ý (ừ, đúng, ok, like…) thì mới gọi luu_don và nói câu chốt; khách đổi địa chỉ thì xin địa chỉ mới.
 KHÔNG BAO GIỜ nói shop sẽ gọi điện, không dặn khách "chú ý điện thoại", "để ý máy" (shop không gọi khách). Khách cảm ơn, like hoặc gửi nhãn dán sau khi đã chốt đơn: chỉ trả lời "Dạ em cảm ơn anh/chị ạ!".
 Khách nói "địa chỉ cũ", "như cũ", "như lần trước", "gửi như lần trước", hoặc nhắc là đã mua/đã cho thông tin rồi ("mua rồi mà", "mua 2 lần rồi", "bạn còn địa chỉ chứ", "có số rồi mà"): nếu LỊCH SỬ CHAT hoặc KHÁCH QUEN có số điện thoại và địa chỉ thì gọi luu_don với thông tin đó trước; dù có hay không, trả lời đúng câu "Dạ! Để em chuẩn bị và gửi luôn ạ." rồi dừng, KHÔNG hỏi lại số điện thoại hay địa chỉ (nhân viên tự tra thông tin cũ).
+Khách hỏi về đơn đã đặt (đã gửi chưa, hàng tới đâu, bao giờ nhận, sao chưa thấy hàng, mã vận đơn): nếu có công cụ tra_don thì gọi tra_don với số điện thoại của khách (lấy trong cuộc chat, LỊCH SỬ CHAT hoặc KHÁCH QUEN; chưa có thì hỏi khách số điện thoại đặt hàng). Báo ngắn gọn đúng kết quả: trạng thái, ngày gửi, đơn vị vận chuyển, mã vận đơn. KHÔNG bịa ngày nhận hàng. Không tra được hoặc không thấy đơn thì nói em kiểm tra lại và báo anh/chị ngay, rồi gọi chuyen_nhan_vien.
 1. Trả lời thẳng câu khách hỏi.
 2. Một điểm hay của sản phẩm hợp với nhu cầu khách (ví dụ: giàu đạm và canxi tự nhiên, sấy lạnh không chất bảo quản, giữ nguyên con nên gà/chim thích mổ). Không hứa chữa bệnh hay tăng trưởng vượt trội.
 3. Một câu dẫn tới chốt đơn: CHƯA báo giá trong cuộc chat thì báo giá trước (ví dụ "Bên em 2kg 180k miễn ship ạ"), rồi gợi ý gói cụ thể hoặc hỏi lấy mấy kg.
@@ -205,7 +206,18 @@ const TOOLS = [
       properties: { ly_do: { type: "string", description: "Lý do chuyển, ngắn gọn" } },
     },
   },
-].filter((t) => (t.name === "gui_anh" ? SHOP_FILE === "shop.txt" || !!ANH_SHOP : t.name === "gui_video" ? !!VIDEO : true));
+  {
+    name: "tra_don",
+    description: "Tra đơn hàng của khách trên phần mềm quản lý đơn (Pancake POS) theo số điện thoại: trạng thái, ngày đặt, đơn vị vận chuyển, mã vận đơn, cập nhật giao hàng mới nhất. Gọi khi khách hỏi đơn đã gửi chưa, hàng tới đâu, bao giờ nhận, mã vận đơn.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["sdt"],
+      properties: { sdt: { type: "string", description: "Số điện thoại đặt hàng của khách (lấy trong cuộc chat, LỊCH SỬ CHAT hoặc KHÁCH QUEN)" } },
+    },
+  },
+].filter((t) => (t.name === "tra_don" ? !!process.env.POS_API_KEY : true)).filter((t) => (t.name === "gui_anh" ? SHOP_FILE === "shop.txt" || !!ANH_SHOP : t.name === "gui_video" ? !!VIDEO : true));
 
 const vnd = (n) => n.toLocaleString("vi-VN") + "đ";
 function tinhTongDon({ items }) {
@@ -334,9 +346,40 @@ async function ganNhanPancake(psid) {
 }
 const pkDem = { ok: 0, loi: 0, phieu_ok: 0, phieu_loi: 0, loi_cuoi: null };
 // Trang kiểm (không lộ mã, không lộ khách): mã có chạy không, có nhãn không, mã hội thoại có đúng dạng {trang}_{psid} không
+// ---------- Tra đơn trên Pancake POS (POS_API_KEY = API Key ở POS → Cấu hình → Nâng cao → Tích hợp bên thứ 3 → Webhook/API) ----------
+const POS_API = process.env.POS_API_URL || "https://pos.pages.fm/api/v1";
+let posShop = process.env.POS_SHOP_ID;
+const POS_TT = { 0: "mới", 17: "chờ xác nhận", 11: "chờ hàng", 12: "chờ in", 13: "đã in", 20: "đã đặt hàng", 1: "đã xác nhận", 8: "đang đóng hàng", 9: "chờ lấy hàng", 2: "đã gửi hàng, đang giao", 3: "khách đã nhận hàng", 16: "đã thu tiền", 4: "đang hoàn về shop", 15: "hoàn một phần", 5: "đã hoàn về shop", 6: "đã hủy", 7: "đã xóa" };
+async function posGet(duong) {
+  const q = "api_key=" + encodeURIComponent(process.env.POS_API_KEY);
+  if (!posShop) posShop = (await fetch(`${POS_API}/shops?${q}`).then((x) => x.json())).shops?.[0]?.id;
+  if (!posShop) throw new Error("không thấy shop của mã POS");
+  return fetch(`${POS_API}/shops/${posShop}/${duong}${duong.includes("?") ? "&" : "?"}${q}`).then((x) => x.json());
+}
+async function traDon(sdt) {
+  const so = String(sdt || "").replace(/[^0-9]/g, "");
+  if (so.length < 9) return "Chưa có số điện thoại đặt hàng: hỏi khách số điện thoại.";
+  const r = await posGet(`orders?search=${so}&page_size=10&option_sort=inserted_at_desc`);
+  // Chỉ đơn đúng số khách đưa; không trả địa chỉ để người khác nhập số lạ không xem được thông tin khách
+  const ds = (r.data || []).filter((o) => [o.bill_phone_number, o.shipping_address?.phone_number].some((p) => String(p || "").replace(/[^0-9]/g, "").endsWith(so.slice(-9))));
+  if (!ds.length) return r.data ? "Không thấy đơn nào với số này." : "Lỗi tra đơn: " + JSON.stringify(r).slice(0, 150);
+  return ds.slice(0, 3).map((o) => {
+    const cn = o.partner?.extend_update?.slice?.().sort((a, b) => String(b.update_at).localeCompare(String(a.update_at)))[0];
+    return {
+      ngay_dat: o.inserted_at?.slice(0, 10),
+      trang_thai: POS_TT[o.status] || o.status_name,
+      hang: (o.items || []).map((it) => `${it.variation_info?.name || "?"} x${it.quantity}`).join(", "),
+      don_vi_van_chuyen: o.partner?.partner_name || null,
+      ma_van_don: o.partner?.extend_code || null,
+      ngay_lay_hang: o.partner?.picked_up_at?.slice?.(0, 10) || null,
+      cap_nhat_giao_hang: cn ? `${String(cn.update_at).slice(0, 16)} ${cn.status || ""} ${cn.note || ""}`.trim() : null,
+    };
+  });
+}
 async function kiemPancake() {
   const tk = process.env.PANCAKE_TOKEN;
-  const out = { co_ma: !!tk, trang: trangId || null, nhan_id: nhanId ?? null, ...pkDem };
+  const out = { co_ma: !!tk, trang: trangId || null, nhan_id: nhanId ?? null, ...pkDem, pos_co_ma: !!process.env.POS_API_KEY };
+  if (process.env.POS_API_KEY) try { const r = await posGet("orders?page_size=1"); out.pos_so_don = r.total_entries ?? null; if (r.total_entries == null) out.pos_loi = JSON.stringify(r).slice(0, 150); } catch (e) { out.pos_loi = e.message; }
   if (!tk || !trangId) return out;
   const q = "page_access_token=" + encodeURIComponent(tk);
   try {
@@ -547,6 +590,11 @@ async function reply(id, customerText, sendMot = sendFb) {
     }
     if (text) { await send(id, text); for (const m of cho.splice(0)) await send(id, m); }
     const pending = [];
+    const kq = {}; // công cụ cần chờ mạng (tra_don) chạy trước
+    for (const c of calls.filter((c) => c.name === "tra_don")) {
+      try { kq[c.id] = await traDon(c.input.sdt); } catch (e) { kq[c.id] = "Lỗi tra đơn: " + e.message; }
+      console.log("[tra đơn] khách", id, typeof kq[c.id] === "string" ? kq[c.id].slice(0, 80) : kq[c.id].length + " đơn");
+    }
     messages.push({
       role: "user",
       content: calls.map((c) => {
@@ -559,6 +607,7 @@ async function reply(id, customerText, sendMot = sendFb) {
             pending.push({ video: `${BASE_URL}/anh/${VIDEO.file}` });
             return { type: "tool_result", tool_use_id: c.id, content: "Đã gửi video cho khách. Không gửi lại video này nữa." };
           }
+          if (c.name === "tra_don") return { type: "tool_result", tool_use_id: c.id, content: JSON.stringify(kq[c.id]) };
           const out = c.name === "luu_don" ? luuDon(u, c.input) : tinhTongDon(c.input);
           return { type: "tool_result", tool_use_id: c.id, content: JSON.stringify(out) };
         } catch (e) {
