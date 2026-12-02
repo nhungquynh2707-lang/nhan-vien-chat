@@ -238,6 +238,11 @@ function tinhTongDon({ items }) {
 }
 
 // ---------- Sổ khách quen (giữ mãi, kể cả khi lịch sử chat bị xóa) ----------
+// Số di động VN 10 số (03/05/07/08/09) hoặc bàn 11 số (02); nhận cả +84/84, dấu cách, chấm, gạch, ngoặc
+const sdtDung = (sdt) => {
+  const so = String(sdt || "").replace(/[^0-9]/g, "").replace(/^84(?=[0-9]{9,10}$)/, "0");
+  return /^0[35789][0-9]{8}$/.test(so) || /^02[0-9]{9}$/.test(so);
+};
 function luuDon(u, { sdt, dia_chi, noi_dung }) {
   const k = (u.khach ??= { don: [] });
   Object.assign(k, { sdt, dia_chi });
@@ -561,6 +566,13 @@ async function reply(id, customerText, sendMot = sendFb) {
       messages.push({ role: "user", content: calls.length
         ? [...calls.map((c) => ({ type: "tool_result", tool_use_id: c.id, content: "Không lưu: đơn này đã lưu rồi.", is_error: true })), { type: "text", text: nhac }]
         : nhac });
+      continue;
+    }
+    // Khách gửi số điện thoại sai (thiếu/thừa số, sai đầu số): không chốt, nhờ khách kiểm tra lại
+    if (luu && !sdtDung(luu.input?.sdt) && step < 4) {
+      console.log("[sđt sai] khách", id, String(luu.input?.sdt).replace(/[0-9](?=[0-9]{3})/g, "*"));
+      messages.push({ role: "user", content: calls.map((c) => ({ type: "tool_result", tool_use_id: c.id, is_error: true,
+        content: c === luu ? "KHÔNG lưu: số điện thoại " + luu.input?.sdt + " không đúng (số di động Việt Nam phải có 10 số, bắt đầu bằng 03, 05, 07, 08 hoặc 09). KHÔNG chốt đơn. Nhắn khách kiểm tra lại số, ví dụ \"Dạ số điện thoại " + luu.input?.sdt + " hình như bị thiếu hoặc sai số, anh/chị kiểm tra lại giúp em với ạ.\"" : "Bỏ qua." })) });
       continue;
     }
     if (luu ||(!calls.length && text.includes(CHOT_TEXT.slice(4, 20)))) {
