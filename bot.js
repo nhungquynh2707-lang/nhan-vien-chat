@@ -366,13 +366,16 @@ async function traDon(sdt) {
   if (!ds.length) return r.data ? "Không thấy đơn nào với số này." : "Lỗi tra đơn: " + JSON.stringify(r).slice(0, 150);
   // Câu trả lời dựng sẵn theo mẫu chủ shop (02/12/2026); bot chỉ thay [HÀNG] bằng số kg/tên ngắn
   const o = ds[0], d = (t) => (t ? `${t.slice(8, 10)}/${t.slice(5, 7)}` : "?");
+  // Dòng cập nhật mới nhất của hãng vận chuyển, ghi nguyên văn (chủ shop dặn 02/12/2026); chưa có thì dùng trạng thái POS
+  const cn = (o.partner?.extend_update || []).slice().sort((x, y) => String(y.update_at).localeCompare(String(x.update_at)))[0];
+  const capNhat = (cn?.note || cn?.status || "").trim();
   const ma = o.partner?.extend_code, gui = o.partner?.picked_up_at || (ma && o.inserted_at);
   return {
     hang: (o.items || []).map((it) => `${it.variation_info?.name || "?"} x${it.quantity}`).join(", "),
     cau_tra_loi: (gui ? `Dạ đơn [HÀNG] của anh/chị gửi ngày ${d(gui)}${ma ? ` (${ma})` : ""}` : `Dạ đơn [HÀNG] của anh/chị đặt ngày ${d(o.inserted_at)}`) +
       `
 
-Tình trạng vận chuyển: ${POS_TT[o.status] || o.status_name}`,
+Tình trạng vận chuyển: ${capNhat || POS_TT[o.status] || o.status_name}`,
   };
 }
 async function kiemPancake() {
