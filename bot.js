@@ -369,11 +369,13 @@ async function traDon(sdt) {
   if (!ds.length) return r.data ? "Không thấy đơn nào với số này." : "Lỗi tra đơn: " + JSON.stringify(r).slice(0, 150);
   // Câu trả lời dựng sẵn theo mẫu chủ shop (02/12/2026); bot chỉ thay [HÀNG] bằng số kg/tên ngắn
   const o = ds[0], d = (t) => (t ? `${t.slice(8, 10)}/${t.slice(5, 7)}` : "?");
-  const cap = (o.partner?.extend_update || []).slice().sort((x, y) => String(x.update_at).localeCompare(String(y.update_at)));
+  // update_at có thể là số giây/mili giây, ISO kèm múi giờ, hoặc ISO không múi giờ (coi là giờ Việt Nam)
+  const ms = (t) => typeof t === "number" ? (t < 1e12 ? t * 1000 : t) : Date.parse(/Z|[+-]\d{2}:?\d{2}$/.test(String(t)) ? t : String(t).replace(" ", "T") + "+07:00") || 0;
+  const gio = (t) => { const d = new Date(ms(t) + 7 * 3600e3), p = (n) => String(n).padStart(2, "0"); return ms(t) ? `${p(d.getUTCHours())}:${p(d.getUTCMinutes())} ngày ${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}` : String(t || ""); };
+  const cap = (o.partner?.extend_update || []).slice().sort((x, y) => ms(x.update_at) - ms(y.update_at));
   const cn = cap.at(-1);
   const capNhat = (cn?.note || cn?.status || "").trim();
   // Các lần giao không thành công: báo chi tiết từng lần (chủ shop dặn 03/12/2026)
-  const gio = (t) => { const m = String(t || "").match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/); return m ? `${m[4]}:${m[5]} ngày ${m[3]}/${m[2]}` : String(t || "").slice(0, 16); };
   const hong = cap.filter((x) => /không thành công|thất bại|giao lại|hẹn lại|không liên lạc|không nghe|thuê bao|từ chối|vắng|fail|undeliver|reschedul/i.test(`${x.note || ""} ${x.status || ""}`));
   const dsHong = hong.length ? `\n\nĐơn giao không thành công ${hong.length} lần:\n` + hong.map((x, i) => `- Lần ${i + 1} (${gio(x.update_at)}): ${(x.note || x.status || "").trim()}`).join("\n") : "";
   const ma = o.partner?.extend_code, gui = o.partner?.picked_up_at || (ma && o.inserted_at);
