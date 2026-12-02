@@ -326,25 +326,31 @@ function phieuDon(u, luu) {
   return `ĐƠN BOT ${gio}: khách chốt "như cũ", bot không lưu chi tiết – đọc chat/tra đơn cũ` +
     (k?.sdt ? ` (bot nhớ: SĐT ${k.sdt} | ${k.dia_chi} | đơn trước: ${k.don.at(-1)?.noi_dung || "?"})` : "");
 }
-async function ganNhanPancake(psid, lan = 0) {
+const maNhanKhac = {}; // mã các nhãn khác "chưa lưu" (ví dụ "check đơn"), tìm theo tên
+async function ganNhanPancake(psid, tenNhan, lan = 0) {
   const tk = process.env.PANCAKE_TOKEN;
-  if (!tk || !trangId || !/^\d+$/.test(psid)) return;
+  if (!tk || !trangId || !/^[0-9]+$/.test(psid)) return;
+  const ten = (tenNhan || process.env.PANCAKE_TAG || "chưa lưu").trim().toLowerCase();
   try {
     const q = "page_access_token=" + encodeURIComponent(tk);
-    if (nhanId == null) {
-      const ten = (process.env.PANCAKE_TAG || "chưa lưu").trim().toLowerCase();
+    let ma = tenNhan ? maNhanKhac[ten] : nhanId;
+    if (ma == null) {
       const r = await fetch(`${PK_API}/${trangId}/tags?${q}`).then((x) => x.json());
-      nhanId = r.tags?.find((t) => t.text?.trim().toLowerCase() === ten)?.id;
-      if (nhanId == null) return console.error("[pancake] không thấy nhãn", ten, JSON.stringify(r).slice(0, 200));
+      ma = r.tags?.find((t) => t.text?.trim().toLowerCase() === ten)?.id;
+      if (ma == null) return console.error("[pancake] không thấy nhãn", ten, JSON.stringify(r).slice(0, 200));
+      if (tenNhan) maNhanKhac[ten] = ma; else nhanId = ma;
     }
     const r = await fetch(`${PK_API}/${trangId}/conversations/${trangId}_${psid}/tags?${q}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "add", tag_id: String(nhanId) }),
+      body: JSON.stringify({ action: "add", tag_id: String(ma) }),
     }).then((x) => x.json());
     // Nhãn bị xóa rồi tạo lại trên Pancake thì mã nhãn đổi: tìm lại mã và gắn lần nữa
-    if (!r.success && !lan && /tag_id_not_found/.test(JSON.stringify(r))) { nhanId = null; return ganNhanPancake(psid, 1); }
-    console.log("[pancake] gắn nhãn khách", psid, r.success ? "ok" : JSON.stringify(r).slice(0, 200));
+    if (!r.success && !lan && /tag_id_not_found/.test(JSON.stringify(r))) {
+      if (tenNhan) delete maNhanKhac[ten]; else nhanId = null;
+      return ganNhanPancake(psid, tenNhan, 1);
+    }
+    console.log("[pancake] gắn nhãn", ten, "khách", psid, r.success ? "ok" : JSON.stringify(r).slice(0, 200));
     if (r.success) pkDem.ok++; else { pkDem.loi++; pkDem.loi_cuoi = JSON.stringify(r).slice(0, 200); }
   } catch (e) {
     pkDem.loi++; pkDem.loi_cuoi = e.message;
@@ -491,6 +497,7 @@ async function reply(id, customerText, sendMot = sendFb) {
       await ganNhanPancake(id);
       ghiPhieuPancake(id, phieuDon(u, null));
     }
+    if (typeof t === "string" && /ngày mai/i.test(t) && /giao lại/i.test(t)) await ganNhanPancake(id, process.env.PANCAKE_TAG_GIAO_LAI || "check đơn");
   };
   const u = user(id);
   if (Date.now() - u.lastActive > IDLE_RESET_MS) u.history = [];
