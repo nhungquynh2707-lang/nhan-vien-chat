@@ -238,9 +238,10 @@ function tinhTongDon({ items }) {
 
 // ---------- Sổ khách quen (giữ mãi, kể cả khi lịch sử chat bị xóa) ----------
 // Số di động VN 10 số (03/05/07/08/09) hoặc bàn 11 số (02); nhận cả +84/84, dấu cách, chấm, gạch, ngoặc
+// Trả về số dạng 0xxxxxxxxx, sai thì trả "" (khách hay ghi 84..., +84..., +84 0...)
 const sdtDung = (sdt) => {
-  const so = String(sdt || "").replace(/[^0-9]/g, "").replace(/^84(?=[0-9]{9,10}$)/, "0");
-  return /^0[35789][0-9]{8}$/.test(so) || /^02[0-9]{9}$/.test(so);
+  const so = String(sdt || "").replace(/[^0-9]/g, "").replace(/^840?(?=[0-9]{9,10}$)/, "0");
+  return /^0[35789][0-9]{8}$/.test(so) || /^02[0-9]{9}$/.test(so) ? so : "";
 };
 function luuDon(u, { sdt, dia_chi, noi_dung }) {
   const k = (u.khach ??= { don: [] });
@@ -567,6 +568,7 @@ async function reply(id, customerText, sendMot = sendFb) {
       continue;
     }
     // Khách gửi số điện thoại sai (thiếu/thừa số, sai đầu số): không chốt, nhờ khách kiểm tra lại
+    if (luu && sdtDung(luu.input?.sdt)) luu.input.sdt = sdtDung(luu.input.sdt); // lưu số dạng 0..., nhân viên dễ dán vào POS
     if (luu && !sdtDung(luu.input?.sdt) && step < 4) {
       console.log("[sđt sai] khách", id, String(luu.input?.sdt).replace(/[0-9](?=[0-9]{3})/g, "*"));
       messages.push({ role: "user", content: calls.map((c) => ({ type: "tool_result", tool_use_id: c.id, is_error: true,
