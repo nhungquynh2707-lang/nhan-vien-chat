@@ -95,7 +95,7 @@ KẾT THÚC: nếu shop vừa cảm ơn hoặc vừa nói câu chốt mà khách
 Khách chọn mua mà CHƯA nói "địa chỉ cũ"/"như cũ" và chưa gửi SĐT, địa chỉ trong cuộc chat này: nếu LỊCH SỬ CHAT hoặc KHÁCH QUEN có địa chỉ cũ thì KHÔNG được chốt ngay, KHÔNG gọi luu_don; hỏi xác nhận một câu, ví dụ "Dạ em gửi 2kg (180k miễn ship) về địa chỉ cũ Thôn Phú Hòa, Yên Hòa, Cẩm Xuyên, Hà Tĩnh đúng không ạ?". Khách đồng ý (ừ, đúng, ok, like…) thì mới gọi luu_don và nói câu chốt; khách đổi địa chỉ thì xin địa chỉ mới.
 KHÔNG BAO GIỜ nói shop sẽ gọi điện, không dặn khách "chú ý điện thoại", "để ý máy" (shop không gọi khách). Khách cảm ơn, like hoặc gửi nhãn dán sau khi đã chốt đơn: chỉ trả lời "Dạ em cảm ơn anh/chị ạ!".
 Khách nói "địa chỉ cũ", "như cũ", "như lần trước", "gửi như lần trước", hoặc nhắc là đã mua/đã cho thông tin rồi ("mua rồi mà", "mua 2 lần rồi", "bạn còn địa chỉ chứ", "có số rồi mà"): nếu LỊCH SỬ CHAT hoặc KHÁCH QUEN có số điện thoại và địa chỉ thì gọi luu_don với thông tin đó trước; dù có hay không, trả lời đúng câu "Dạ! Để em chuẩn bị và gửi luôn ạ." rồi dừng, KHÔNG hỏi lại số điện thoại hay địa chỉ (nhân viên tự tra thông tin cũ).
-Khách hỏi về đơn đã đặt (đã gửi chưa, hàng tới đâu, bao giờ nhận, sao chưa thấy hàng, mã vận đơn): nếu có công cụ tra_don thì gọi tra_don với số điện thoại của khách (lấy trong cuộc chat, LỊCH SỬ CHAT hoặc KHÁCH QUEN; chưa có thì hỏi khách số điện thoại đặt hàng). Chỉ báo ĐƠN MỚI NHẤT, KHÔNG nhắc các đơn cũ. Trả lời đúng 2 câu ngắn theo mẫu: "Dạ đơn [hàng] của anh/chị [trạng thái bằng lời thường, ví dụ: gửi ngày 30/11, đang giao] ạ. Mã vận đơn [tên hãng ngắn, ví dụ SPX]: [mã]." Không ngoặc đơn, không xuống dòng, không thêm tên kho/bưu cục, giờ cập nhật hay chữ kỹ thuật của hãng vận chuyển. Không tra được hoặc không thấy đơn thì nói em kiểm tra lại và báo anh/chị ngay, rồi gọi chuyen_nhan_vien.
+Khách hỏi về đơn đã đặt (đã gửi chưa, hàng tới đâu, bao giờ nhận, sao chưa thấy hàng, mã vận đơn): nếu có công cụ tra_don thì gọi tra_don với số điện thoại của khách (lấy trong cuộc chat, LỊCH SỬ CHAT hoặc KHÁCH QUEN; chưa có thì hỏi khách số điện thoại đặt hàng). Gửi NGUYÊN VĂN cau_tra_loi (giữ xuống dòng), chỉ thay [HÀNG] bằng số kg hoặc tên hàng ngắn gọn lấy từ hang (ví dụ 5kg), không thêm bớt chữ nào khác, không nhắc đơn cũ. Không tra được hoặc không thấy đơn thì nói em kiểm tra lại và báo anh/chị ngay, rồi gọi chuyen_nhan_vien.
 1. Trả lời thẳng câu khách hỏi.
 2. Một điểm hay của sản phẩm hợp với nhu cầu khách (ví dụ: giàu đạm và canxi tự nhiên, sấy lạnh không chất bảo quản, giữ nguyên con nên gà/chim thích mổ). Không hứa chữa bệnh hay tăng trưởng vượt trội.
 3. Một câu dẫn tới chốt đơn: CHƯA báo giá trong cuộc chat thì báo giá trước (ví dụ "Bên em 2kg 180k miễn ship ạ"), rồi gợi ý gói cụ thể hoặc hỏi lấy mấy kg.
@@ -349,7 +349,7 @@ const pkDem = { ok: 0, loi: 0, phieu_ok: 0, phieu_loi: 0, loi_cuoi: null };
 // ---------- Tra đơn trên Pancake POS (POS_API_KEY = API Key ở POS → Cấu hình → Nâng cao → Tích hợp bên thứ 3 → Webhook/API) ----------
 const POS_API = process.env.POS_API_URL || "https://pos.pages.fm/api/v1";
 let posShop = process.env.POS_SHOP_ID;
-const POS_TT = { 0: "mới", 17: "chờ xác nhận", 11: "chờ hàng", 12: "chờ in", 13: "đã in", 20: "đã đặt hàng", 1: "đã xác nhận", 8: "đang đóng hàng", 9: "chờ lấy hàng", 2: "đã gửi hàng, đang giao", 3: "khách đã nhận hàng", 16: "đã thu tiền", 4: "đang hoàn về shop", 15: "hoàn một phần", 5: "đã hoàn về shop", 6: "đã hủy", 7: "đã xóa" };
+const POS_TT = { 0: "Mới", 17: "Chờ xác nhận", 11: "Chờ hàng", 12: "Chờ in", 13: "Đã in", 20: "Đã đặt hàng", 1: "Đã xác nhận", 8: "Đang đóng hàng", 9: "Chờ chuyển hàng", 2: "Đã gửi hàng", 3: "Đã nhận", 16: "Đã thu tiền", 4: "Đang hoàn", 15: "Hoàn một phần", 5: "Đã hoàn", 6: "Đã hủy", 7: "Đã xóa" };
 async function posGet(duong) {
   const q = "api_key=" + encodeURIComponent(process.env.POS_API_KEY);
   if (!posShop) posShop = (await fetch(`${POS_API}/shops?${q}`).then((x) => x.json())).shops?.[0]?.id;
@@ -363,18 +363,16 @@ async function traDon(sdt) {
   // Chỉ đơn đúng số khách đưa; không trả địa chỉ để người khác nhập số lạ không xem được thông tin khách
   const ds = (r.data || []).filter((o) => [o.bill_phone_number, o.shipping_address?.phone_number].some((p) => String(p || "").replace(/[^0-9]/g, "").endsWith(so.slice(-9))));
   if (!ds.length) return r.data ? "Không thấy đơn nào với số này." : "Lỗi tra đơn: " + JSON.stringify(r).slice(0, 150);
-  return ds.slice(0, 1).map((o) => {
-    const cn = o.partner?.extend_update?.slice?.().sort((a, b) => String(b.update_at).localeCompare(String(a.update_at)))[0];
-    return {
-      ngay_dat: o.inserted_at?.slice(0, 10),
-      trang_thai: POS_TT[o.status] || o.status_name,
-      hang: (o.items || []).map((it) => `${it.variation_info?.name || "?"} x${it.quantity}`).join(", "),
-      don_vi_van_chuyen: o.partner?.partner_name || null,
-      ma_van_don: o.partner?.extend_code || null,
-      ngay_lay_hang: o.partner?.picked_up_at?.slice?.(0, 10) || null,
-      cap_nhat_giao_hang: cn ? `${String(cn.update_at).slice(0, 16)} ${cn.status || ""} ${cn.note || ""}`.trim() : null,
-    };
-  });
+  // Câu trả lời dựng sẵn theo mẫu chủ shop (02/12/2026); bot chỉ thay [HÀNG] bằng số kg/tên ngắn
+  const o = ds[0], d = (t) => (t ? `${t.slice(8, 10)}/${t.slice(5, 7)}` : "?");
+  const ma = o.partner?.extend_code, gui = o.partner?.picked_up_at || (ma && o.inserted_at);
+  return {
+    hang: (o.items || []).map((it) => `${it.variation_info?.name || "?"} x${it.quantity}`).join(", "),
+    cau_tra_loi: (gui ? `Dạ đơn [HÀNG] của anh/chị gửi ngày ${d(gui)}${ma ? ` (${ma})` : ""}` : `Dạ đơn [HÀNG] của anh/chị đặt ngày ${d(o.inserted_at)}`) +
+      `
+
+Tình trạng vận chuyển: ${POS_TT[o.status] || o.status_name}`,
+  };
 }
 async function kiemPancake() {
   const tk = process.env.PANCAKE_TOKEN;
