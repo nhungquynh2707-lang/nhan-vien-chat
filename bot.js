@@ -68,7 +68,9 @@ function user(id) {
 function nvTraLoi(id, reason, text = "") {
   const u = user(id);
   if (CO_DON.test(text)) u.coDon = true;
-  if (NHUONG_NV && !u.khach && !u.coDon) {
+  // Nhân viên nói chuyện giá/giảm giá/quà (Bùi Minh Trí 02/12/2026: nhân viên giảm 20k, bot vẫn báo giá cũ): bot dừng hẳn
+  const banGia = /[0-9]+ *k([^a-z]|$)|[0-9]{2,3}[.,]000|giảm|bớt|giá|tặng|ship/i.test(text);
+  if (NHUONG_NV && !u.khach && !u.coDon && !banGia) {
     u.nvLuc = Date.now();
     u.history = []; // lượt sau đọc lại lịch sử Facebook để biết nhân viên đã nói gì
     saveState();
