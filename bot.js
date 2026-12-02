@@ -69,9 +69,10 @@ function user(id) {
 function nvTraLoi(id, reason, text = "") {
   const u = user(id);
   if (CO_DON.test(text)) u.coDon = true;
-  // Nhân viên nói chuyện giá/giảm giá/quà (Bùi Minh Trí 02/12/2026: nhân viên giảm 20k, bot vẫn báo giá cũ): bot dừng hẳn
+  // Nhân viên báo giá/giảm giá/ship/quà (Bùi Minh Trí 02/12/2026: nhân viên giảm còn 730k, bot vẫn báo 750k): bot không dừng, nhớ lời nhân viên để báo đúng giá đó
   const banGia = /[0-9]+ *k([^a-z]|$)|[0-9]{2,3}[.,]000|giảm|bớt|giá|tặng|ship/i.test(text);
-  if (NHUONG_NV && !u.khach && !u.coDon && !banGia) {
+  if (banGia) { u.nvNhan = [...(u.nvNhan || []), { luc: Date.now(), text: String(text).slice(0, 300) }].slice(-5); saveState(); }
+  if (NHUONG_NV && !u.khach && !u.coDon) {
     u.nvLuc = Date.now();
     u.history = []; // lượt sau đọc lại lịch sử Facebook để biết nhân viên đã nói gì
     saveState();
@@ -496,7 +497,9 @@ async function reply(id, customerText, sendMot = sendFb) {
       " Mục \"Tin chào đầu tiên\" (nếu có) là TIN ĐẦU TIÊN: gửi NGUYÊN VĂN (giữ xuống dòng) thay cho đoạn chào trong kịch bản; riêng khi khách đã gửi đủ SĐT và địa chỉ thì KHÔNG gửi tin chào, chốt đơn luôn theo kịch bản." +
       " Mục \"Câu chốt đơn\" (nếu có) là mẫu loi_chot khi chốt đơn: giữ nguyên câu chữ, chỉ thay số lượng, loại/size, tổng tiền cho đúng đơn." +
       " Các mục về cách nói chuyện (xưng hô, cách trả lời, không được nói) thì làm đúng như vậy:\n" + sheet.text;
-    u.ctx = [capNhat, u.khach && khachQuen(u.khach), ls].filter(Boolean).join("\n\n") || null;
+    const nv = (u.nvNhan || []).filter((m) => Date.now() - m.luc < IDLE_RESET_MS);
+    const nvGia = nv.length && "NHÂN VIÊN SHOP ĐÃ NHẮN KHÁCH NÀY (ưu tiên hơn bảng giá): " + nv.map((m) => `"${m.text}"`).join(", ") + ". Giá, giảm giá, phí ship, quà tặng nhân viên đã hứa thì làm ĐÚNG như vậy (ví dụ nhân viên giảm còn 730k thì báo và chốt 730k, ghi 730k vào luu_don), KHÔNG báo lại giá cũ, KHÔNG nói không giảm được.";
+    u.ctx = [capNhat, u.khach && khachQuen(u.khach), nvGia, ls].filter(Boolean).join("\n\n") || null;
   }
   messages.push({ role: "user", content: await noiDungClaude(customerText) });
 
