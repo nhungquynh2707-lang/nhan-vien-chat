@@ -761,6 +761,14 @@ function trangShop(html, ten = process.env.SHOP_NAME, lh = process.env.SHOP_LIEN
 }
 for (const [duong, file] of [["/chinh-sach-rieng-tu", "chinh-sach.html"], ["/xoa-du-lieu", "xoa-du-lieu.html"]])
   app.get(duong, (_req, res) => res.type("html").send(trangShop(fs.readFileSync(new URL("./trang/" + file, import.meta.url), "utf8"))));
+app.post("/thu-anh", express.json({ limit: "10mb" }), (req, res) => {
+  const m = /^data:image[/]jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(req.body?.anh || "");
+  if (!okKey(req.body?.key) || !m) return res.sendStatus(403);
+  const ma = crypto.randomUUID();
+  anhThu.set(ma, Buffer.from(m[1], "base64"));
+  if (anhThu.size > 30) anhThu.delete(anhThu.keys().next().value);
+  chayThu(req, res, `[Khách gửi ảnh: ${BASE_URL}/thu-anh/${ma}]`);
+});
 app.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf; } }));
 
 app.get("/webhook", (req, res) => {
@@ -1003,7 +1011,7 @@ const TEST_PAGE = `<!doctype html><meta charset="utf-8"><meta name="viewport" co
 #log div{margin:6px 0;padding:8px 12px;border-radius:14px;max-width:80%;white-space:pre-wrap}.k{background:#0a6cff;color:#fff;margin-left:auto!important}
 .a{background:#eceff4}.n{color:#666;font-size:13px;text-align:center}form{display:flex;gap:8px}input{flex:1;padding:10px;border-radius:20px;border:1px solid #ccc}</style>
 <h3>Chạy thử nhân viên chat (Haiku thật)</h3><div id="log" style="display:flex;flex-direction:column"></div>
-<form id="f"><input id="t" placeholder="Nhắn như khách…" autocomplete="off"><button>Gửi</button></form>
+<form id="f"><input id="t" placeholder="Nhắn như khách…" autocomplete="off"><button type="button" id="h">Ảnh</button><button>Gửi</button></form><input type="file" id="p" accept="image/*" hidden>
 <p><button id="r">Cuộc chat mới</button> <button id="q">Khách cũ quay lại</button></p><script>
 const key=new URLSearchParams(location.search).get("key");let id="thu-"+Date.now();
 const add=(t,c)=>{const d=document.createElement("div");d.className=c;if(t.image||t.video){const i=document.createElement(t.video?"video":"img");i.src=t.image||t.video;i.controls=true;i.style.maxWidth="220px";d.appendChild(i)}else d.textContent=t;log.appendChild(d)};
@@ -1011,11 +1019,22 @@ let quay=false;r.onclick=()=>{id="thu-"+Date.now();log.textContent=""};
 q.onclick=()=>{quay=true;log.textContent="";add("(Cùng khách, lịch sử chat đã xóa như khi quay lại hôm sau)","n")};
 f.onsubmit=async e=>{e.preventDefault();const text=t.value.trim();if(!text)return;t.value="";add(text,"k");
 const res=await fetch("/thu",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({key,id,text,quay})});quay=false;
-const j=await res.json();(j.replies||[]).forEach(x=>add(x,"a"));if(j.note)add(j.note,"n")}</script>`;
+hien(res)};
+const hien=async res=>{const j=await res.json();(j.replies||[]).forEach(x=>add(x,"a"));if(j.note)add(j.note,"n")};
+h.onclick=()=>p.click();
+p.onchange=()=>{const file=p.files[0];p.value="";if(!file)return;const img=new Image();img.onload=async()=>{
+const k=Math.min(1,1280/Math.max(img.width,img.height)),c=document.createElement("canvas");c.width=img.width*k;c.height=img.height*k;
+c.getContext("2d").drawImage(img,0,0,c.width,c.height);const anh=c.toDataURL("image/jpeg",0.85);URL.revokeObjectURL(img.src);add({image:anh},"k");
+const res=await fetch("/thu-anh",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({key,id,anh,quay})});quay=false;hien(res)};
+img.src=URL.createObjectURL(file)}</script>`;
 const okKey = (k) => typeof k === "string" && k === VERIFY_TOKEN;
 app.get("/thu", (req, res) => (okKey(req.query.key) ? res.send(TEST_PAGE) : res.sendStatus(403)));
-app.post("/thu", async (req, res) => {
-  const { key, id, text, quay } = req.body || {};
+app.post("/thu", (req, res) => chayThu(req, res, req.body?.text));
+// Ảnh người thử gửi: giữ tạm trong bộ nhớ để bot tải về như ảnh khách gửi trên Messenger
+const anhThu = new Map();
+app.get("/thu-anh/:ma", (req, res) => { const a = anhThu.get(req.params.ma); a ? res.type("image/jpeg").send(a) : res.sendStatus(404); });
+async function chayThu(req, res, text) {
+  const { key, id, quay } = req.body || {};
   if (!okKey(key) || !id || !text) return res.sendStatus(403);
   if (req.body.binh_luan) return res.json(await soanBinhLuan(String(text), String(req.body.bai_viet || "")).catch((e) => ({ loi: e.message })));
   if (quay) Object.assign(user(id), { history: [], pausedUntil: 0 });
@@ -1029,7 +1048,7 @@ app.post("/thu", async (req, res) => {
   }
   const paused = user(id).pausedUntil > Date.now();
   res.json({ replies, note: paused ? "→ AI đã chuyển cho người thật và tạm dừng với khách này." : "" });
-});
+}
 
 app.get("/", (_req, res) => res.send("Nhân viên chat đang chạy"));
 app.get("/pancake", async (_req, res) => res.json(await kiemPancake()));
