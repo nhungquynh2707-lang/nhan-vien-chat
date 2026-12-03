@@ -960,7 +960,7 @@ async function docHopThu(n, truoc) {
   const chon = [...ds.filter(chot), ...ds.filter((t) => !chot(t))].slice(0, n);
   const vanBan = chon.map((t, i) => `--- Cuộc chat ${i + 1}${chot(t) ? " (khách đã để SĐT/địa chỉ)" : ""} ---\n` +
     t.map((m) => `${m.from?.id === page.id ? "Shop" : "Khách"}: ${(m.message || "").slice(0, 300).replace(SDT, "[SĐT]")}${anhCua(m).length ? ` [gửi ${anhCua(m).length} ảnh]` : ""}`).join("\n")).join("\n\n");
-  return { ten: page.name, so: chon.length, soChot: chon.filter(chot).length, vanBan, anh: anh.slice(0, 60) };
+  return { ten: page.name, so: chon.length, soChot: chon.filter(chot).length, vanBan, anh: anh.slice(0, 300) };
 }
 async function soanKichBan(n, truoc) {
   const { ten, so, soChot, vanBan, anh } = await docHopThu(n, truoc);
@@ -997,7 +997,7 @@ app.get("/hoc", (req, res) => {
   // &anh=1: danh sách ảnh shop đã gửi khách (link Facebook có hạn) để chọn ảnh sản phẩm cho gui_anh
   if (req.query.anh) return res.json(hoc.anh ?? []);
   if (req.query.chay && !hoc.trang_thai.startsWith("đang")) {
-    const n = Math.min(Number(req.query.n) || 40, 80);
+    const n = Math.min(Number(req.query.n) || 40, 200);
     const truoc = /^\d{4}-\d{2}-\d{2}$/.test(req.query.truoc || "") ? req.query.truoc : "";
     hoc = { trang_thai: "đang đọc hộp thư...", luc: new Date().toISOString() };
     soanKichBan(n, truoc).catch((e) => { console.error("[học hộp thư] lỗi:", e.message); hoc = { trang_thai: "lỗi: " + e.message, luc: new Date().toISOString() }; });
