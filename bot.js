@@ -30,7 +30,10 @@ const SHOP_INFO = fs.readFileSync(new URL("./" + SHOP_FILE, import.meta.url), "u
 // Ảnh sản phẩm của shop thuê: ANH_FILE=anh/<shop>/anh.json dạng {"loai": {"mo_ta": "...", "anh": ["<shop>/a.jpg"]}} (đường dẫn trong anh/)
 // CHOT_TU_VIET=1: khi chốt đơn bot tự viết câu tổng đơn theo kịch bản shop (thay câu chốt cố định)
 const CHOT_TU_VIET = !!process.env.CHOT_TU_VIET;
-const ANH_SHOP = process.env.ANH_FILE ? JSON.parse(fs.readFileSync(new URL("./" + process.env.ANH_FILE, import.meta.url), "utf8")) : null;
+// Hoặc ảnh lưu trong Volume (thư mục anh-shop, tải lên qua /anh-shop): không đưa ảnh shop thuê lên repo công khai
+const ANH_VOL = process.env.RAILWAY_VOLUME_MOUNT_PATH ? process.env.RAILWAY_VOLUME_MOUNT_PATH + "/anh-shop" : null;
+const ANH_SHOP = process.env.ANH_FILE ? JSON.parse(fs.readFileSync(new URL("./" + process.env.ANH_FILE, import.meta.url), "utf8"))
+  : ANH_VOL && fs.existsSync(ANH_VOL + "/anh.json") ? JSON.parse(fs.readFileSync(ANH_VOL + "/anh.json", "utf8")) : null;
 // Video hướng dẫn của từng shop (file trong anh/); shop không có ở đây thì không có công cụ gui_video
 const VIDEO = {
   "shop-huyenchau.txt": { file: "hc-cach-deo.mp4", mo_ta: "Gửi video hướng dẫn cách đeo sụn nâng mũi (dùng kẹp đưa sụn vào mũi) cho khách." },
@@ -88,7 +91,8 @@ function pause(id, reason, ms = PAUSE_MS) {
 }
 
 // ---------- Hướng dẫn cho nhân viên AI ----------
-const SYSTEM = `Bạn là nhân viên chăm sóc khách hàng của cửa hàng dưới đây, trả lời tin nhắn Facebook Messenger bằng tiếng Việt.
+// SYSTEM_FILE: shop khác hẳn (ví dụ thời trang) dùng hướng dẫn chung riêng, không dính ví dụ của shop sâu
+const SYSTEM = process.env.SYSTEM_FILE ? fs.readFileSync(new URL("./" + process.env.SYSTEM_FILE, import.meta.url), "utf8").trim() + "\n\nTHÔNG TIN CỬA HÀNG:\n" + SHOP_INFO : `Bạn là nhân viên chăm sóc khách hàng của cửa hàng dưới đây, trả lời tin nhắn Facebook Messenger bằng tiếng Việt.
 
 Làm đúng theo hướng dẫn của cửa hàng bên dưới (phong cách, câu mẫu, cách lấy thông tin đặt hàng). Không dùng markdown (không **, không #).
 
@@ -747,6 +751,7 @@ async function handle(id, text) {
 
 const app = express();
 // Ảnh sản phẩm công khai; cho phép trang khác tải về (CORS) để dùng làm biểu tượng ứng dụng
+if (ANH_VOL) app.use("/anh/shop", (_req, res, next) => { res.set("Access-Control-Allow-Origin", "*"); next(); }, express.static(ANH_VOL));
 app.use("/anh", (_req, res, next) => { res.set("Access-Control-Allow-Origin", "*"); next(); }, express.static(fileURLToPath(new URL("./anh", import.meta.url))));
 // Trang chính sách cho Meta xét duyệt: /chinh-sach-rieng-tu và /xoa-du-lieu.
 // Shop thuê: đặt SHOP_NAME (tùy chọn SHOP_LIEN_HE) trên Railway; không đặt thì giữ nội dung BBF.
@@ -761,6 +766,16 @@ function trangShop(html, ten = process.env.SHOP_NAME, lh = process.env.SHOP_LIEN
 }
 for (const [duong, file] of [["/chinh-sach-rieng-tu", "chinh-sach.html"], ["/xoa-du-lieu", "xoa-du-lieu.html"]])
   app.get(duong, (_req, res) => res.type("html").send(trangShop(fs.readFileSync(new URL("./trang/" + file, import.meta.url), "utf8"))));
+// Tải ảnh sản phẩm vào Volume: {key, file:"G28.jpg", data:<base64>} lưu ảnh; {key, json:{...}} ghi anh.json (khởi động lại bot để dùng)
+app.post("/anh-shop", express.json({ limit: "10mb" }), (req, res) => {
+  const { key, file, data, json } = req.body || {};
+  if (!okKey(key) || !ANH_VOL) return res.sendStatus(403);
+  fs.mkdirSync(ANH_VOL, { recursive: true });
+  if (json) { fs.writeFileSync(ANH_VOL + "/anh.json", JSON.stringify(json)); return res.json({ ok: true }); }
+  if (!/^[A-Za-z0-9_-]+[.]jpg$/.test(file || "") || typeof data !== "string") return res.sendStatus(400);
+  fs.writeFileSync(ANH_VOL + "/" + file, Buffer.from(data, "base64"));
+  res.json({ ok: true });
+});
 app.post("/thu-anh", express.json({ limit: "10mb" }), (req, res) => {
   const m = /^data:image[/]jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(req.body?.anh || "");
   if (!okKey(req.body?.key) || !m) return res.sendStatus(403);
