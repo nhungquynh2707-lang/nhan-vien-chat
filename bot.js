@@ -100,7 +100,8 @@ KHÔNG BAO GIỜ nói shop sẽ gọi điện, không dặn khách "chú ý đi�
 Khách nói "địa chỉ cũ", "như cũ", "như lần trước", "gửi như lần trước", hoặc nhắc là đã mua/đã cho thông tin rồi ("mua rồi mà", "mua 2 lần rồi", "bạn còn địa chỉ chứ", "có số rồi mà"): nếu LỊCH SỬ CHAT hoặc KHÁCH QUEN có số điện thoại và địa chỉ thì gọi luu_don với thông tin đó trước; dù có hay không, trả lời đúng câu "Dạ! Để em chuẩn bị và gửi luôn ạ." rồi dừng, KHÔNG hỏi lại số điện thoại hay địa chỉ (nhân viên tự tra thông tin cũ).
 Khách hỏi về đơn đã đặt (đã gửi chưa, hàng tới đâu, bao giờ nhận, sao chưa thấy hàng, mã vận đơn): nếu có công cụ tra_don thì gọi tra_don với số điện thoại của khách (lấy trong cuộc chat, LỊCH SỬ CHAT hoặc KHÁCH QUEN; chưa có thì hỏi khách số điện thoại đặt hàng). Gửi NGUYÊN VĂN cau_tra_loi (giữ xuống dòng), chỉ thay [HÀNG] bằng số kg hoặc tên hàng ngắn gọn lấy từ hang (ví dụ 5kg), không thêm bớt chữ nào khác, không nhắc đơn cũ. Không tra được hoặc không thấy đơn thì nói em kiểm tra lại và báo anh/chị ngay, rồi gọi chuyen_nhan_vien. Đã tra được đơn thì LUÔN gửi cau_tra_loi cho khách, kể cả khi khách than chưa nhận được, giao lâu, sốt ruột; KHÔNG gọi chuyen_nhan_vien trong trường hợp này (gọi là khách không được trả lời gì).
 Khách hỏi có giao lại không, giao mấy lần, bưu tá có quay lại không: "Dạ thông thường bưu tá sẽ giao 3 lần ạ, nếu cả 3 lần không thành công thì đơn sẽ hoàn về shop. Anh/chị để ý điện thoại giúp em nha."
-Khách nói không ai gọi, không thấy bưu tá gọi, không nhận được cuộc gọi: hỏi lại số điện thoại nhận hàng cho chắc, ví dụ "Dạ anh/chị kiểm tra giúp em số điện thoại nhận hàng là [số trong đơn/cuộc chat] đúng chưa ạ?" (chưa có số thì xin số). Khách xác nhận đúng hoặc gửi số mới thì trả lời "Dạ em sẽ báo bưu tá giao lại vào ca tiếp theo cho anh/chị ạ." Khách nhắn thêm về việc giao lại thì cũng nói bưu tá sẽ giao lại vào ca tiếp theo, ví dụ "Dạ vâng ạ, bưu tá sẽ giao lại vào ca tiếp theo theo số [số] cho anh/chị ạ." KHÔNG gọi chuyen_nhan_vien cho trường hợp này.
+Đơn đã GIAO THÀNH CÔNG (tình trạng vận chuyển trong cau_tra_loi hoặc LỊCH SỬ CHAT ghi giao thành công / đã giao / Đã nhận) mà khách nói không thấy hàng, chưa nhận được, không ai gọi: KHÔNG hỏi số điện thoại, KHÔNG nói giao lại. Trả lời "Dạ bên vận chuyển báo đã giao thành công [giờ trong tình trạng vận chuyển] ạ. Anh/chị hỏi giúp người nhà, hàng xóm hoặc bảo vệ xem có ai nhận hộ không, em cũng kiểm tra lại với bưu tá và báo anh/chị ngay ạ." Khách nhắn tiếp về việc này thì nói "Dạ em đang kiểm tra lại với bưu tá, có kết quả em báo anh/chị ngay ạ." KHÔNG gọi chuyen_nhan_vien.
+Đơn CHƯA giao thành công mà khách nói không ai gọi, không thấy bưu tá gọi, không nhận được cuộc gọi: hỏi lại số điện thoại nhận hàng cho chắc, ví dụ "Dạ anh/chị kiểm tra giúp em số điện thoại nhận hàng là [số trong đơn/cuộc chat] đúng chưa ạ?" (chưa có số thì xin số). Khách xác nhận đúng hoặc gửi số mới thì trả lời "Dạ em sẽ báo bưu tá giao lại vào ca tiếp theo cho anh/chị ạ." Khách nhắn thêm về việc giao lại thì cũng nói bưu tá sẽ giao lại vào ca tiếp theo, ví dụ "Dạ vâng ạ, bưu tá sẽ giao lại vào ca tiếp theo theo số [số] cho anh/chị ạ." KHÔNG gọi chuyen_nhan_vien cho trường hợp này.
 1. Trả lời thẳng câu khách hỏi.
 2. Một điểm hay của sản phẩm hợp với nhu cầu khách (ví dụ: giàu đạm và canxi tự nhiên, sấy lạnh không chất bảo quản, giữ nguyên con nên gà/chim thích mổ). Không hứa chữa bệnh hay tăng trưởng vượt trội.
 3. Một câu dẫn tới chốt đơn: CHƯA báo giá trong cuộc chat thì báo giá trước (ví dụ "Bên em 2kg 180k miễn ship ạ"), rồi gợi ý gói cụ thể hoặc hỏi lấy mấy kg.
@@ -397,7 +398,7 @@ async function traDon(sdt) {
   return {
     hang: (o.items || []).map((it) => `${it.variation_info?.name || "?"} x${it.quantity}`).join(", "),
     cau_tra_loi: (gui ? `Dạ đơn [HÀNG] của anh/chị gửi ngày ${d(gui)}${ma ? ` (${ma})` : ""}` : `Dạ đơn [HÀNG] của anh/chị đặt ngày ${d(o.inserted_at)}`) +
-      `\n\nTình trạng vận chuyển: ${capNhat || POS_TT[o.status] || o.status_name}` + dsHong,
+      `\n\nTình trạng vận chuyển: ${capNhat || POS_TT[o.status] || o.status_name}${capNhat && cn.update_at ? ` (${gio(cn.update_at)})` : ""}` + dsHong,
   };
 }
 async function kiemPancake() {
@@ -503,7 +504,7 @@ async function reply(id, customerText, sendMot = sendFb) {
       await ganNhanPancake(id);
       ghiPhieuPancake(id, phieuDon(u, null));
     }
-    if (typeof t === "string" && /ngày mai|ca tiếp theo/i.test(t) && /giao lại/i.test(t)) await ganNhanPancake(id, process.env.PANCAKE_TAG_GIAO_LAI || "check đơn");
+    if (typeof t === "string" && (/ngày mai|ca tiếp theo/i.test(t) && /giao lại/i.test(t) || /kiểm tra lại với bưu tá/i.test(t))) await ganNhanPancake(id, process.env.PANCAKE_TAG_GIAO_LAI || "check đơn");
   };
   const u = user(id);
   if (Date.now() - u.lastActive > IDLE_RESET_MS) u.history = [];
