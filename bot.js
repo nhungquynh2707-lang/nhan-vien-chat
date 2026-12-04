@@ -228,7 +228,21 @@ const TOOLS = [
       properties: { sdt: { type: "string", description: "Số điện thoại đặt hàng của khách (lấy trong cuộc chat, LỊCH SỬ CHAT hoặc KHÁCH QUEN)" } },
     },
   },
-].filter((t) => (t.name === "tra_don" ? !!process.env.POS_API_KEY : true)).filter((t) => (t.name === "gui_anh" ? SHOP_FILE === "shop.txt" || !!ANH_SHOP : t.name === "gui_video" ? !!VIDEO : true));
+  {
+    name: "tra_san_pham",
+    description: "Tra sản phẩm trên Pancake POS theo mã (ví dụ G28, A33): tên, giá bán hiện tại, size nào còn hàng, ảnh. Gọi trước khi báo giá hoặc trả lời còn hàng/còn size không. Giá và tồn kho ở đây đúng hơn THÔNG TIN CỬA HÀNG.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["ma", "gui_anh"],
+      properties: {
+        ma: { type: "string", description: "Mã sản phẩm khách hỏi, ví dụ G28" },
+        gui_anh: { type: "boolean", description: "true: gửi kèm ảnh mã này từ POS cho khách (khi gui_anh không có ảnh mã này và chưa gửi ảnh mã này trong cuộc chat)" },
+      },
+    },
+  },
+].filter((t) => (t.name === "tra_don" ? !!process.env.POS_API_KEY : t.name === "tra_san_pham" ? !!process.env.POS_API_KEY && !!process.env.TRA_SAN_PHAM : true)).filter((t) => (t.name === "gui_anh" ? SHOP_FILE === "shop.txt" || !!ANH_SHOP : t.name === "gui_video" ? !!VIDEO : true));
 
 const vnd = (n) => n.toLocaleString("vi-VN") + "đ";
 function tinhTongDon({ items }) {
@@ -404,6 +418,27 @@ async function traDon(sdt) {
     hang: (o.items || []).map((it) => `${it.variation_info?.name || "?"} x${it.quantity}`).join(", "),
     cau_tra_loi: (gui ? `Dạ đơn [HÀNG] của anh/chị gửi ngày ${d(gui)}${ma ? ` (${ma})` : ""}` : `Dạ đơn [HÀNG] của anh/chị đặt ngày ${d(o.inserted_at)}`) +
       `\n\nTình trạng vận chuyển: ${capNhat || POS_TT[o.status] || o.status_name}${capNhat && cn.update_at ? ` (${gio(cn.update_at)})` : ""}` + dsHong,
+  };
+}
+// TRA_SAN_PHAM=1 (cần POS_API_KEY): tra sản phẩm theo mã, hỏi thẳng POS mỗi lần khách hỏi, nên shop sửa giá/tồn kho trên POS là bot biết ngay
+async function traSanPham(ma) {
+  const m = String(ma || "").trim().toUpperCase();
+  if (!m) return { loi: "Chưa có mã: hỏi khách mã bộ." };
+  const r = await posGet(`products/variations?search=${encodeURIComponent(m)}&page_size=100`);
+  if (!Array.isArray(r.data)) return { loi: "Lỗi tra POS: " + JSON.stringify(r).slice(0, 150) };
+  // Đúng mã (G28 không lẫn G280): mã sản phẩm/biến thể trùng hẳn, hoặc tên có mã đứng riêng
+  const dung = new RegExp(`(^|[^A-Z0-9])${m.replace(/[^A-Z0-9]/g, "")}([^A-Z0-9]|$)`);
+  const ds = r.data.filter((v) => !v.is_hidden && !v.is_locked && !v.is_removed &&
+    [v.product?.display_id, v.product?.custom_id, v.display_id, v.custom_id, v.product?.name].some((x) => dung.test(String(x || "").toUpperCase())));
+  if (!ds.length) return { loi: `Không thấy mã ${m} trên POS (có thể đã ngừng bán).` };
+  const gia = [...new Set(ds.map((v) => v.retail_price))];
+  return {
+    ten: ds[0].product?.name || m,
+    gia: gia.length === 1 ? vnd(Number(gia[0]) || 0) : ds.map((v) => `${(v.fields || []).map((f) => f.value).join(" ")}: ${vnd(Number(v.retail_price) || 0)}`).join(", "),
+    // Chỉ báo còn/hết, không báo số lượng tồn
+    size_con_hang: ds.filter((v) => v.remain_quantity > 0).map((v) => (v.fields || []).map((f) => f.value).join(" ") || "có hàng"),
+    size_het_hang: ds.filter((v) => !(v.remain_quantity > 0)).map((v) => (v.fields || []).map((f) => f.value).join(" ") || "hết hàng"),
+    anh: [...new Set(ds.flatMap((v) => v.images || []).concat(ds[0].product?.image || []))].filter(Boolean).slice(0, 2),
   };
 }
 async function kiemPancake() {
@@ -636,6 +671,10 @@ async function reply(id, customerText, sendMot = sendFb) {
       try { kq[c.id] = await traDon(c.input.sdt); } catch (e) { kq[c.id] = "Lỗi tra đơn: " + e.message; }
       console.log("[tra đơn] khách", id, typeof kq[c.id] === "string" ? kq[c.id].slice(0, 80) : kq[c.id].length + " đơn");
     }
+    for (const c of calls.filter((c) => c.name === "tra_san_pham")) {
+      try { kq[c.id] = await traSanPham(c.input.ma); } catch (e) { kq[c.id] = { loi: "Lỗi tra POS: " + e.message }; }
+      console.log("[tra sản phẩm]", c.input.ma, kq[c.id].loi || kq[c.id].gia);
+    }
     messages.push({
       role: "user",
       content: calls.map((c) => {
@@ -649,6 +688,11 @@ async function reply(id, customerText, sendMot = sendFb) {
             return { type: "tool_result", tool_use_id: c.id, content: "Đã gửi video cho khách. Không gửi lại video này nữa." };
           }
           if (c.name === "tra_don") return { type: "tool_result", tool_use_id: c.id, content: JSON.stringify(kq[c.id]) };
+          if (c.name === "tra_san_pham") {
+            const { anh = [], ...sp } = kq[c.id];
+            if (c.input.gui_anh) pending.push(...anh.map((image) => ({ image })));
+            return { type: "tool_result", tool_use_id: c.id, content: JSON.stringify({ ...sp, ...(c.input.gui_anh ? { da_gui_anh: anh.length > 0 } : {}) }) };
+          }
           const out = c.name === "luu_don" ? luuDon(u, c.input) : tinhTongDon(c.input);
           return { type: "tool_result", tool_use_id: c.id, content: JSON.stringify(out) };
         } catch (e) {
