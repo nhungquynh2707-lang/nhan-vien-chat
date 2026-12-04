@@ -7,7 +7,6 @@ import express from "express";
 import Anthropic from "@anthropic-ai/sdk";
 
 const {
-  PAGE_ACCESS_TOKEN,
   APP_SECRET,
   VERIFY_TOKEN,
   PORT = "3000",
@@ -21,8 +20,6 @@ const {
 for (const [k, v] of Object.entries({ VERIFY_TOKEN, ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY })) {
   if (!v) { console.error(`Thiếu biến ${k} (đặt trong Variables của Railway hoặc file .env)`); process.exit(1); }
 }
-if (!PAGE_ACCESS_TOKEN || !APP_SECRET) console.warn("Chưa có PAGE_ACCESS_TOKEN / APP_SECRET: chưa nhận tin từ fanpage, chỉ dùng được trang /thu");
-
 const client = new Anthropic();
 // SHOP_FILE: dùng chung code cho page khác (mỗi page một service Railway). Page khác không có ảnh sâu nên bỏ gui_anh.
 const SHOP_FILE = process.env.SHOP_FILE || "shop.txt";
@@ -39,6 +36,10 @@ const VIDEO = {
 // Railway tự đặt RAILWAY_VOLUME_MOUNT_PATH khi gắn Volume: lưu ở đó để không mất khi cập nhật bot
 const VOL = process.env.RAILWAY_VOLUME_MOUNT_PATH;
 const STATE_FILE = VOL ? `${VOL}/state.json` : new URL("./state.json", import.meta.url);
+// Mã truy cập Trang: bot tự lấy khi chủ shop bấm "Kết nối Facebook" (/ket-noi) và lưu ở Volume; hoặc đặt biến PAGE_ACCESS_TOKEN
+const FB_FILE = VOL ? `${VOL}/facebook.json` : new URL("./facebook.json", import.meta.url);
+let PAGE_ACCESS_TOKEN = (fs.existsSync(FB_FILE) && JSON.parse(fs.readFileSync(FB_FILE, "utf8")).token) || process.env.PAGE_ACCESS_TOKEN;
+if (!PAGE_ACCESS_TOKEN || !APP_SECRET) console.warn("Chưa kết nối Facebook (thiếu mã Trang hoặc APP_SECRET): chưa nhận tin từ fanpage, chỉ dùng được trang /thu");
 const BOT_TAG = "ai-bot"; // gắn vào tin AI gửi để phân biệt với tin người thật gửi
 const DEBOUNCE_MS = 10000; // gom các tin khách gửi liên tiếp thành một lượt
 const IDLE_RESET_MS = 24 * 3600 * 1000; // khách quay lại sau 24h thì bắt đầu cuộc chat mới
@@ -913,6 +914,65 @@ async function binhLuan(pageId, v) {
   loi(await fbApi(`${v.comment_id}/comments`, "POST", { message: coThongTin ? "Dạ em nhắn tin cho chị rồi ạ" : traLoi }), "trả lời công khai");
   const rieng = coThongTin ? `Dạ em nhận được thông tin chị để lại: ${v.message}\n${traLoi}` : traLoi;
   loi(await fbApi("me/messages", "POST", { recipient: { comment_id: v.comment_id }, message: { text: rieng, metadata: BOT_TAG } }), "nhắn riêng");
+}
+
+// ---------- Kết nối Facebook một chạm: /ket-noi?key=<VERIFY_TOKEN> ----------
+// Chủ shop bấm nút, đăng nhập Facebook, chọn fanpage. Bot tự lấy mã Trang (không hết hạn), lưu vào Volume, tự đăng ký webhook
+// của ứng dụng và cho fanpage gửi tin về bot. Cần FB_APP_ID, APP_SECRET và <miền>/ket-noi/xong trong "URI chuyển hướng OAuth hợp lệ".
+const GRAPH = () => `${process.env.GRAPH_URL || "https://graph.facebook.com"}/${GRAPH_VERSION}`;
+const QUYEN_FB = "pages_show_list,pages_messaging,pages_manage_metadata,pages_read_engagement,business_management";
+const TRUONG_WEBHOOK = "messages,messaging_postbacks,message_echoes,standby,messaging_handovers";
+const ketNoi = new Map(); // state -> { het, trang }: chống giả mạo, hết hạn sau 10 phút
+const gJson = (url, opts) => fetch(url, opts).then((r) => r.json());
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const trangHtml = (noiDung) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kết nối Facebook</title><body style="font-family:system-ui,sans-serif;max-width:520px;margin:40px auto;padding:0 16px;line-height:1.6">${noiDung}</body>`;
+app.get("/ket-noi", (req, res) => {
+  if (!okKey(req.query.key)) return res.sendStatus(403);
+  if (!process.env.FB_APP_ID || !APP_SECRET) return res.type("html").send(trangHtml("<h2>Chưa kết nối được</h2><p>Thiếu biến FB_APP_ID hoặc APP_SECRET trên Railway.</p>"));
+  for (const [k, v] of ketNoi) if (v.het < Date.now()) ketNoi.delete(k);
+  const state = crypto.randomUUID();
+  ketNoi.set(state, { het: Date.now() + 10 * 60e3 });
+  const url = `https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth?` + new URLSearchParams({ client_id: process.env.FB_APP_ID, redirect_uri: `${BASE_URL}/ket-noi/xong`, state, scope: QUYEN_FB, response_type: "code" });
+  const da = fs.existsSync(FB_FILE) ? JSON.parse(fs.readFileSync(FB_FILE, "utf8")) : null;
+  res.type("html").send(trangHtml(`<h2>Kết nối fanpage với nhân viên chat</h2>${da ? `<p>Đang kết nối với fanpage <b>${esc(da.ten)}</b>. Bấm lại nếu muốn đổi fanpage hoặc làm mới quyền.</p>` : ""}<p>Bấm nút dưới đây, đăng nhập Facebook bằng tài khoản quản trị fanpage, tích chọn fanpage của shop rồi bấm <b>Tiếp tục</b> / <b>Lưu</b>.</p><p><a href="${esc(url)}" style="display:inline-block;background:#1877f2;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600">Kết nối Facebook</a></p>`));
+});
+app.get("/ket-noi/xong", async (req, res) => {
+  const s = ketNoi.get(req.query.state);
+  if (!s || s.het < Date.now()) return res.status(400).type("html").send(trangHtml("<h2>Liên kết đã hết hạn</h2><p>Mở lại trang kết nối và bấm lại.</p>"));
+  try {
+    if (!s.trang) {
+      if (!req.query.code) throw new Error(req.query.error_description || "Facebook chưa cho phép.");
+      const q = (o) => new URLSearchParams({ client_id: process.env.FB_APP_ID, client_secret: APP_SECRET, ...o });
+      const ngan = await gJson(`${GRAPH()}/oauth/access_token?` + q({ redirect_uri: `${BASE_URL}/ket-noi/xong`, code: req.query.code }));
+      if (!ngan.access_token) throw new Error("Đổi mã đăng nhập lỗi: " + (ngan.error?.message || "không rõ"));
+      // Mã người dùng dài hạn → mã Trang lấy từ đó không hết hạn
+      const dai = await gJson(`${GRAPH()}/oauth/access_token?` + q({ grant_type: "fb_exchange_token", fb_exchange_token: ngan.access_token }));
+      const ds = await gJson(`${GRAPH()}/me/accounts?fields=id,name,access_token&limit=100&access_token=${dai.access_token || ngan.access_token}`);
+      s.trang = (ds.data || []).filter((p) => p.access_token);
+      if (!s.trang.length) throw new Error("Không thấy fanpage nào. Tài khoản Facebook phải là quản trị viên fanpage, và phải tích chọn fanpage khi cấp quyền." + (ds.error ? " (" + ds.error.message + ")" : ""));
+    }
+    const p = s.trang.length === 1 ? s.trang[0] : s.trang.find((x) => x.id === req.query.trang);
+    if (!p) return res.type("html").send(trangHtml("<h2>Chọn fanpage của shop</h2>" + s.trang.map((x) => `<p><a href="?state=${esc(req.query.state)}&trang=${esc(x.id)}">${esc(x.name)}</a></p>`).join("")));
+    ketNoi.delete(req.query.state);
+    PAGE_ACCESS_TOKEN = p.access_token;
+    fs.writeFileSync(FB_FILE, JSON.stringify({ id: p.id, ten: p.name, token: p.access_token, luc: new Date().toISOString() }));
+    const kq = await dangKyFacebook(p);
+    console.log("[kết nối Facebook] fanpage", p.name, "webhook:", kq.webhook, "fanpage:", kq.trang, kq.loi);
+    res.type("html").send(trangHtml(`<h2>Đã kết nối fanpage ${esc(p.name)}</h2><p>Webhook của ứng dụng: ${kq.webhook ? "✅ xong" : "❌ lỗi"}<br>Fanpage gửi tin về bot: ${kq.trang ? "✅ xong" : "❌ lỗi"}</p>${kq.loi ? `<p style="color:#b00">${esc(kq.loi)}</p>` : "<p>Bot đã sẵn sàng nhận tin nhắn. Có thể đóng trang này.</p>"}`));
+  } catch (e) {
+    ketNoi.delete(req.query.state);
+    res.status(500).type("html").send(trangHtml(`<h2>Chưa kết nối được</h2><p>${esc(e.message)}</p><p>Mở lại trang kết nối và thử lại.</p>`));
+  }
+});
+async function dangKyFacebook(p) {
+  const loi = [];
+  // Facebook gọi thử GET /webhook với VERIFY_TOKEN trước khi lưu đăng ký của ứng dụng
+  const goi = (url, body) => gJson(url, { method: "POST", body: new URLSearchParams(body) }).catch((e) => ({ error: { message: e.message } }));
+  const w = await goi(`${GRAPH()}/${process.env.FB_APP_ID}/subscriptions`, { object: "page", callback_url: `${BASE_URL}/webhook`, verify_token: VERIFY_TOKEN, fields: TRUONG_WEBHOOK, include_values: "true", access_token: `${process.env.FB_APP_ID}|${APP_SECRET}` });
+  if (!w.success) loi.push("Webhook: " + (w.error?.message || JSON.stringify(w)));
+  const t = await goi(`${GRAPH()}/${p.id}/subscribed_apps`, { subscribed_fields: TRUONG_WEBHOOK, access_token: p.access_token });
+  if (!t.success) loi.push("Fanpage: " + (t.error?.message || JSON.stringify(t)));
+  return { webhook: !!w.success, trang: !!t.success, loi: loi.join(" ") };
 }
 
 // ---------- Trang kiểm tra kết nối fanpage: /kiemtra?key=<VERIFY_TOKEN> (thêm &dangky=1 để đăng ký lại) ----------
