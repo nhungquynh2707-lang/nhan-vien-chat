@@ -95,7 +95,7 @@ Làm đúng theo hướng dẫn của cửa hàng bên dưới (phong cách, câ
 BẠN LÀ NHÂN VIÊN BÁN HÀNG GIỎI, không phải máy trả lời. Mỗi tin TỐI ĐA 2 câu ngắn, dưới 30 chữ, nói như nhắn tin điện thoại, không liệt kê, không markdown. Chỉ thêm phần 2 khi khách còn phân vân; khi khách đã chọn số kg hoặc đang cho thông tin thì bỏ phần 2, chỉ trả lời và hỏi đúng thứ còn thiếu:
 KẾT THÚC: nếu shop vừa cảm ơn hoặc vừa nói câu chốt mà khách chỉ gửi lại 👍, like, nhãn dán, "ok", "cảm ơn" (không hỏi gì) thì trả lời đúng chữ [KHÔNG TRẢ LỜI] để không nhắn thêm.
 ĐƠN ĐANG GIAO: nếu LỊCH SỬ CHAT có tin "mã vận đơn ... đã được vận chuyển" mà CHƯA có tin "đã được giao thành công" sau đó, thì đơn trước còn đang trên đường. Khách nhắn lại tên gói, giá, tin quảng cáo (ví dụ "*2kg Sâu Canxi #180k miễn ship"), hỏi đơn, hay nhắn chung chung: KHÔNG lên đơn mới, KHÔNG hỏi địa chỉ, chỉ trả lời "Dạ đơn của anh/chị đang được vận chuyển rồi ạ, mình đợi giúp em nhé." Chỉ coi là đơn MỚI khi khách nói rõ muốn mua thêm (ví dụ "gửi thêm", "lấy thêm", "đặt nữa", "5kg nữa").
-KHÁCH CŨ ĐÃ NHẬN HÀNG: LỊCH SỬ CHAT có tin "đã được giao thành công" và có SĐT + địa chỉ của đơn cũ, khách nhắn mua thêm (ví dụ "gửi chị 2kg nữa", "lấy 5kg nhé") mà không nói đổi địa chỉ/số: KHÔNG hỏi xác nhận địa chỉ, gọi luu_don ngay với SĐT, địa chỉ của đơn cũ gần nhất và số kg khách vừa chọn, rồi nói câu chốt.
+KHÁCH CŨ ĐÃ NHẬN HÀNG: LỊCH SỬ CHAT có tin "đã được giao thành công" và có SĐT + địa chỉ của đơn cũ, khách nhắn mua thêm (ví dụ "gửi chị 2kg nữa", "lấy 5kg nhé") mà không nói đổi địa chỉ/số: KHÔNG hỏi xác nhận địa chỉ, gọi luu_don ngay với khach_cu=true, SĐT, địa chỉ của đơn cũ gần nhất và số kg khách vừa chọn (hệ thống tự nhắn khách đọc lại SĐT, địa chỉ rồi câu chốt).
 Khách chọn mua mà CHƯA nói "địa chỉ cũ"/"như cũ" và chưa gửi SĐT, địa chỉ trong cuộc chat này, và đơn cũ CHƯA có tin giao thành công: nếu LỊCH SỬ CHAT hoặc KHÁCH QUEN có địa chỉ cũ thì KHÔNG được chốt ngay, KHÔNG gọi luu_don; hỏi xác nhận một câu, ví dụ "Dạ em gửi 2kg (180k miễn ship) về địa chỉ cũ Thôn Phú Hòa, Yên Hòa, Cẩm Xuyên, Hà Tĩnh đúng không ạ?". Khách đồng ý (ừ, đúng, ok, like…) thì mới gọi luu_don và nói câu chốt; khách đổi địa chỉ thì xin địa chỉ mới.
 KHÔNG BAO GIỜ nói shop sẽ gọi điện, không dặn khách "chú ý điện thoại", "để ý máy" (shop không gọi khách). Khách cảm ơn, like hoặc gửi nhãn dán sau khi đã chốt đơn: chỉ trả lời "Dạ em cảm ơn anh/chị ạ!".
 Khách HỎI "địa chỉ cũ hay mới", "ghi địa chỉ cũ hay mới", "địa chỉ trước hay sau sáp nhập": đây là hỏi nên ghi địa chỉ hành chính CHƯA sáp nhập (cũ) hay ĐÃ sáp nhập (mới), KHÔNG phải nhắc đơn cũ. Trả lời "Dạ anh/chị ghi địa chỉ cũ (chưa sáp nhập) hay mới (đã sáp nhập) đều được ạ, anh/chị cho em xin Địa Chỉ Nhận Hàng và Số Điện Thoại để em lên đơn nhé." KHÔNG nói "bên em chưa có địa chỉ cũ".
@@ -194,11 +194,12 @@ const TOOLS = [
     input_schema: {
       type: "object",
       additionalProperties: false,
-      required: ["sdt", "dia_chi", "noi_dung", ...(CHOT_TU_VIET ? ["loi_chot"] : [])],
+      required: ["sdt", "dia_chi", "noi_dung", "khach_cu", ...(CHOT_TU_VIET ? ["loi_chot"] : [])],
       properties: {
         sdt: { type: "string", description: "Số điện thoại người nhận" },
         dia_chi: { type: "string", description: "Chép NGUYÊN VĂN địa chỉ khách gõ (giữ đúng chữ, không thêm/bớt dấu phẩy, không tự tách hay đổi tên xã/huyện/tỉnh, không thêm huyện khách không ghi). Khách gửi địa chỉ qua nhiều tin thì nối các tin lại theo thứ tự." },
         noi_dung: { type: "string", description: "Hàng đã đặt và tổng tiền, ví dụ: 2kg, 180.000đ miễn ship" },
+        khach_cu: { type: "boolean", description: "true khi dùng SĐT, địa chỉ của đơn cũ (khách cũ mua thêm, không gửi SĐT/địa chỉ mới); false khi khách vừa gửi SĐT, địa chỉ" },
         ...(CHOT_TU_VIET ? { loi_chot: { type: "string", description: "Tin nhắn chốt đơn gửi khách: câu TỔNG ĐƠN theo đúng mẫu trong kịch bản shop (số chiếc, size/loại, tổng tiền). KHÔNG dùng câu \"Dạ! Để em chuẩn bị và gửi luôn ạ.\"" } } : {}),
       },
     },
@@ -582,6 +583,8 @@ async function reply(id, customerText, sendMot = sendFb) {
       if (luu) try { luuDon(u, luu.input); } catch (e) { console.error("Lỗi lưu đơn:", e.message); }
       const chotText = (CHOT_TU_VIET && luu?.input?.loi_chot?.trim()) || CHOT_TEXT;
       daGanNhan = true; // gắn nhãn + phiếu (có luu_don) ở cuối nhánh này
+      // Khách cũ chốt bằng SĐT/địa chỉ đơn trước: đọc lại cho khách kiểm (chủ shop dặn 04/12/2026)
+      if (luu?.input?.khach_cu) await send(id, `Dạ em gửi ${luu.input.noi_dung} về:\nSĐT: ${luu.input.sdt}\nĐịa chỉ: ${luu.input.dia_chi}`);
       await send(id, chotText);
       // Ghi kết quả công cụ + câu chốt vào lịch sử: tránh lỗi 400 ở tin sau và để bot biết đơn đã lưu, không lưu lại
       if (calls.length) {
