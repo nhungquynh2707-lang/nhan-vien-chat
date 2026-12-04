@@ -926,15 +926,27 @@ const ketNoi = new Map(); // state -> { het, trang }: chống giả mạo, hết
 const gJson = (url, opts) => fetch(url, opts).then((r) => r.json());
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const trangHtml = (noiDung) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kết nối Facebook</title><body style="font-family:system-ui,sans-serif;max-width:520px;margin:40px auto;padding:0 16px;line-height:1.6">${noiDung}</body>`;
-app.get("/ket-noi", (req, res) => {
+// Tự điền Miền ứng dụng, URL trang web, URL chính sách của ứng dụng Meta (thiếu thì Facebook báo "Không thể tải URL").
+// Facebook không cho đặt "URI chuyển hướng OAuth hợp lệ" qua API: ô đó vẫn phải điền tay.
+let daCaiUngDung = false;
+async function caiUngDung() {
+  if (daCaiUngDung) return "";
+  const r = await gJson(`${GRAPH()}/${process.env.FB_APP_ID}`, { method: "POST", body: new URLSearchParams({ app_domains: JSON.stringify([new URL(BASE_URL).hostname]), website_url: `${BASE_URL}/`, privacy_policy_url: `${BASE_URL}/chinh-sach-rieng-tu`, access_token: `${process.env.FB_APP_ID}|${APP_SECRET}` }) }).catch((e) => ({ error: { message: e.message } }));
+  daCaiUngDung = !!r.success;
+  if (!r.success) console.warn("[cài ứng dụng Facebook] lỗi:", r.error?.message || JSON.stringify(r));
+  return r.success ? "" : r.error?.message || JSON.stringify(r);
+}
+app.get("/ket-noi", async (req, res) => {
   if (!okKey(req.query.key)) return res.sendStatus(403);
   if (!process.env.FB_APP_ID || !APP_SECRET) return res.type("html").send(trangHtml("<h2>Chưa kết nối được</h2><p>Thiếu biến FB_APP_ID hoặc APP_SECRET trên Railway.</p>"));
   for (const [k, v] of ketNoi) if (v.het < Date.now()) ketNoi.delete(k);
+  const loiCai = await caiUngDung();
   const state = crypto.randomUUID();
-  ketNoi.set(state, { het: Date.now() + 10 * 60e3 });
+  // trang=<ID fanpage>: chỉ nhận đúng fanpage này, tránh bấm nhầm page khác cùng tài khoản
+  ketNoi.set(state, { het: Date.now() + 10 * 60e3, muon: req.query.trang ? String(req.query.trang) : "" });
   const url = `https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth?` + new URLSearchParams({ client_id: process.env.FB_APP_ID, redirect_uri: `${BASE_URL}/ket-noi/xong`, state, scope: QUYEN_FB, response_type: "code" });
   const da = fs.existsSync(FB_FILE) ? JSON.parse(fs.readFileSync(FB_FILE, "utf8")) : null;
-  res.type("html").send(trangHtml(`<h2>Kết nối fanpage với nhân viên chat</h2>${da ? `<p>Đang kết nối với fanpage <b>${esc(da.ten)}</b>. Bấm lại nếu muốn đổi fanpage hoặc làm mới quyền.</p>` : ""}<p>Bấm nút dưới đây, đăng nhập Facebook bằng tài khoản quản trị fanpage, tích chọn fanpage của shop rồi bấm <b>Tiếp tục</b> / <b>Lưu</b>.</p><p><a href="${esc(url)}" style="display:inline-block;background:#1877f2;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600">Kết nối Facebook</a></p>`));
+  res.type("html").send(trangHtml(`<h2>Kết nối fanpage với nhân viên chat</h2>${loiCai ? `<p style="color:#b00">Chưa tự điền được Miền ứng dụng trong cài đặt ứng dụng Facebook (${esc(loiCai)}). Điền tay ở Cài đặt ứng dụng → Thông tin cơ bản.</p>` : ""}${da ? `<p>Đang kết nối với fanpage <b>${esc(da.ten)}</b>. Bấm lại nếu muốn đổi fanpage hoặc làm mới quyền.</p>` : ""}<p>Bấm nút dưới đây, đăng nhập Facebook bằng tài khoản quản trị fanpage, tích chọn fanpage của shop rồi bấm <b>Tiếp tục</b> / <b>Lưu</b>.</p><p><a href="${esc(url)}" style="display:inline-block;background:#1877f2;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600">Kết nối Facebook</a></p>`));
 });
 app.get("/ket-noi/xong", async (req, res) => {
   const s = ketNoi.get(req.query.state);
@@ -950,6 +962,10 @@ app.get("/ket-noi/xong", async (req, res) => {
       const ds = await gJson(`${GRAPH()}/me/accounts?fields=id,name,access_token&limit=100&access_token=${dai.access_token || ngan.access_token}`);
       s.trang = (ds.data || []).filter((p) => p.access_token);
       if (!s.trang.length) throw new Error("Không thấy fanpage nào. Tài khoản Facebook phải là quản trị viên fanpage, và phải tích chọn fanpage khi cấp quyền." + (ds.error ? " (" + ds.error.message + ")" : ""));
+      if (s.muon) {
+        s.trang = s.trang.filter((x) => x.id === s.muon);
+        if (!s.trang.length) throw new Error(`Không thấy fanpage có ID ${s.muon}. Tài khoản này chưa quản trị fanpage đó, hoặc chưa tích chọn nó khi cấp quyền.`);
+      }
     }
     const p = s.trang.length === 1 ? s.trang[0] : s.trang.find((x) => x.id === req.query.trang);
     if (!p) return res.type("html").send(trangHtml("<h2>Chọn fanpage của shop</h2>" + s.trang.map((x) => `<p><a href="?state=${esc(req.query.state)}&trang=${esc(x.id)}">${esc(x.name)}</a></p>`).join("")));
@@ -1110,6 +1126,7 @@ async function chayThu(req, res, text) {
   res.json({ replies, note: paused ? "→ AI đã chuyển cho người thật và tạm dừng với khách này." : "" });
 }
 
-app.get("/", (_req, res) => res.send("Nhân viên chat đang chạy"));
+// Có mã bản (7 ký tự đầu commit) để biết Railway đã chạy bản mới chưa
+app.get("/", (_req, res) => res.send("Nhân viên chat đang chạy" + (process.env.RAILWAY_GIT_COMMIT_SHA ? ", bản " + process.env.RAILWAY_GIT_COMMIT_SHA.slice(0, 7) : "")));
 app.get("/pancake", async (_req, res) => res.json(await kiemPancake()));
 app.listen(Number(PORT), () => console.log(`Đang chạy ở cổng ${PORT}, mô hình ${MODEL}`));
