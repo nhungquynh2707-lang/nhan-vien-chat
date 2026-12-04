@@ -920,7 +920,7 @@ async function binhLuan(pageId, v) {
 // Chủ shop bấm nút, đăng nhập Facebook, chọn fanpage. Bot tự lấy mã Trang (không hết hạn), lưu vào Volume, tự đăng ký webhook
 // của ứng dụng và cho fanpage gửi tin về bot. Cần FB_APP_ID, APP_SECRET và <miền>/ket-noi/xong trong "URI chuyển hướng OAuth hợp lệ".
 const GRAPH = () => `${process.env.GRAPH_URL || "https://graph.facebook.com"}/${GRAPH_VERSION}`;
-const QUYEN_FB = "pages_show_list,pages_messaging,pages_manage_metadata,pages_read_engagement,business_management";
+const QUYEN_FB = "pages_show_list,pages_messaging,pages_manage_metadata,business_management";
 const TRUONG_WEBHOOK = "messages,messaging_postbacks,message_echoes,standby,messaging_handovers";
 const ketNoi = new Map(); // state -> { het, trang }: chống giả mạo, hết hạn sau 10 phút
 const gJson = (url, opts) => fetch(url, opts).then((r) => r.json());
