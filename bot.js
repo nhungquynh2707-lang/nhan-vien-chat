@@ -586,6 +586,13 @@ async function reply(id, customerText, sendMot = sendFb) {
         content: c === luu ? "KHÔNG lưu: số điện thoại " + luu.input?.sdt + " không đúng (số di động Việt Nam phải có 10 số, bắt đầu bằng 03, 05, 07, 08 hoặc 09). KHÔNG chốt đơn. Nhắn khách kiểm tra lại số, ví dụ \"Dạ số điện thoại " + luu.input?.sdt + " hình như bị thiếu hoặc sai số, anh/chị kiểm tra lại giúp em với ạ.\"" : "Bỏ qua." })) });
       continue;
     }
+    // Chủ shop dặn 05/12/2026: ngừng bán trứng sâu. Chặn cứng, phòng khi mô hình vẫn chốt dù kịch bản đã cấm.
+    if (luu && step < 4 && SHOP_FILE === "shop.txt" && /trứng\s*sâu|hũ\s*trứng|trứng\s*ruồi/i.test(luu.input?.noi_dung || "")) {
+      console.log("[trứng sâu] chặn lưu đơn, khách", id);
+      messages.push({ role: "user", content: calls.map((c) => ({ type: "tool_result", tool_use_id: c.id, is_error: true,
+        content: c === luu ? "KHÔNG lưu: shop đã ngừng bán trứng sâu. KHÔNG nói câu chốt. Báo khách: \"Dạ hiện bên em đã ngừng bán trứng sâu rồi ạ.\" Khách vẫn lấy sâu sấy thì gọi luu_don lại với noi_dung chỉ có sâu sấy." : "Bỏ qua." })) });
+      continue;
+    }
     // Địa chỉ thiếu tỉnh hoặc phường/xã (chủ shop dặn 05/12/2026): hỏi khách MỘT lần trong 24 giờ, chưa nói câu chốt.
     // Vẫn gắn nhãn + ghi phiếu ngay, để khách không trả lời thì đơn vẫn nằm trong danh sách "chưa lưu" của nhân viên.
     if (luu && diaChiThieu(luu.input) && step < 4 && Date.now() - (u.hoiDiaChi || 0) > 24 * 3600000) {
