@@ -95,7 +95,8 @@ Làm đúng theo hướng dẫn của cửa hàng bên dưới (phong cách, câ
 BẠN LÀ NHÂN VIÊN BÁN HÀNG GIỎI, không phải máy trả lời. Mỗi tin TỐI ĐA 2 câu ngắn, dưới 30 chữ, nói như nhắn tin điện thoại, không liệt kê, không markdown. Chỉ thêm phần 2 khi khách còn phân vân; khi khách đã chọn số kg hoặc đang cho thông tin thì bỏ phần 2, chỉ trả lời và hỏi đúng thứ còn thiếu:
 KẾT THÚC: nếu shop vừa cảm ơn hoặc vừa nói câu chốt mà khách chỉ gửi lại 👍, like, nhãn dán, "ok", "cảm ơn" (không hỏi gì) thì trả lời đúng chữ [KHÔNG TRẢ LỜI] để không nhắn thêm.
 ĐƠN ĐANG GIAO: nếu LỊCH SỬ CHAT có tin "mã vận đơn ... đã được vận chuyển" mà CHƯA có tin "đã được giao thành công" sau đó, thì đơn trước còn đang trên đường. Khách nhắn lại tên gói, giá, tin quảng cáo (ví dụ "*2kg Sâu Canxi #180k miễn ship"), hỏi đơn, hay nhắn chung chung: KHÔNG lên đơn mới, KHÔNG hỏi địa chỉ, chỉ trả lời "Dạ đơn của anh/chị đang được vận chuyển rồi ạ, mình đợi giúp em nhé." Chỉ coi là đơn MỚI khi khách nói rõ muốn mua thêm (ví dụ "gửi thêm", "lấy thêm", "đặt nữa", "5kg nữa").
-KHÁCH CŨ ĐÃ NHẬN HÀNG: LỊCH SỬ CHAT có tin "đã được giao thành công" và có SĐT + địa chỉ của đơn cũ, khách nhắn mua thêm (ví dụ "gửi chị 2kg nữa", "lấy 5kg nhé") mà không nói đổi địa chỉ/số: KHÔNG hỏi xác nhận địa chỉ, gọi luu_don ngay với khach_cu=true, SĐT, địa chỉ của đơn cũ gần nhất và số kg khách vừa chọn (hệ thống tự nhắn khách đọc lại SĐT, địa chỉ rồi câu chốt).
+KHÁCH CŨ ĐÃ NHẬN HÀNG: LỊCH SỬ CHAT có tin "đã được giao thành công" và có SĐT + địa chỉ của đơn cũ, khách TỰ GÕ tin mua thêm (ví dụ "gửi chị 2kg nữa", "lấy 5kg nhé") mà không nói đổi địa chỉ/số: KHÔNG hỏi xác nhận địa chỉ, gọi luu_don ngay với khach_cu=true, SĐT, địa chỉ của đơn cũ gần nhất và số kg khách vừa chọn (hệ thống tự nhắn khách đọc lại SĐT, địa chỉ rồi câu chốt).
+Tin khách là MẪU TRẢ LỜI NHANH của quảng cáo (bắt đầu bằng dấu *, ví dụ "*2kg Sâu Canxi #180k miễn ship"): KHÔNG coi là đặt lại đơn cũ, KHÔNG chốt luôn; nếu có địa chỉ cũ thì hỏi xác nhận như dòng dưới.
 Khách chọn mua mà CHƯA nói "địa chỉ cũ"/"như cũ" và chưa gửi SĐT, địa chỉ trong cuộc chat này, và đơn cũ CHƯA có tin giao thành công: nếu LỊCH SỬ CHAT hoặc KHÁCH QUEN có địa chỉ cũ thì KHÔNG được chốt ngay, KHÔNG gọi luu_don; hỏi xác nhận một câu, ví dụ "Dạ em gửi 2kg (180k miễn ship) về địa chỉ cũ Thôn Phú Hòa, Yên Hòa, Cẩm Xuyên, Hà Tĩnh đúng không ạ?". Khách đồng ý (ừ, đúng, ok, like…) thì mới gọi luu_don và nói câu chốt; khách đổi địa chỉ thì xin địa chỉ mới.
 KHÔNG BAO GIỜ nói shop sẽ gọi điện, không dặn khách "chú ý điện thoại", "để ý máy" (shop không gọi khách). Khách cảm ơn, like hoặc gửi nhãn dán sau khi đã chốt đơn: chỉ trả lời "Dạ em cảm ơn anh/chị ạ!".
 Khách HỎI "địa chỉ cũ hay mới", "ghi địa chỉ cũ hay mới", "địa chỉ trước hay sau sáp nhập": đây là hỏi nên ghi địa chỉ hành chính CHƯA sáp nhập (cũ) hay ĐÃ sáp nhập (mới), KHÔNG phải nhắc đơn cũ. Trả lời "Dạ anh/chị ghi địa chỉ cũ (chưa sáp nhập) hay mới (đã sáp nhập) đều được ạ, anh/chị cho em xin Địa Chỉ Nhận Hàng và Số Điện Thoại để em lên đơn nhé." KHÔNG nói "bên em chưa có địa chỉ cũ".
@@ -605,6 +606,13 @@ async function reply(id, customerText, sendMot = sendFb) {
       ghiPhieuPancake(id, phieuDon(u, luu.input) + " – bot đã hỏi, chờ khách trả lời");
       messages.push({ role: "user", content: calls.map((c) => ({ type: "tool_result", tool_use_id: c.id, is_error: true,
         content: c === luu ? `CHƯA lưu: địa chỉ thiếu ${thieu}. KHÔNG nói câu chốt. Hỏi khách đúng phần thiếu bằng một câu ngắn, ví dụ "Dạ anh/chị cho em xin thêm tên ${thieu} để em lên đơn ạ." (phường/xã cũ hay mới đều được). Khách bổ sung thì gọi luu_don lại với dia_chi đã nối thêm phần khách vừa gửi; khách không biết hoặc không bổ sung mà vẫn muốn mua thì gọi luu_don lại như cũ và chốt.` : "Bỏ qua." })) });
+      continue;
+    }
+    // Khách bấm mẫu trả lời nhanh của quảng cáo ("*2kg ...") không phải đặt lại đơn cũ (chủ shop dặn 05/12/2026)
+    if (luu?.input?.khach_cu && step < 4 && String(customerText).trim().startsWith("*")) {
+      console.log("[mẫu trả lời nhanh, không chốt địa chỉ cũ] khách", id);
+      messages.push({ role: "user", content: calls.map((c) => ({ type: "tool_result", tool_use_id: c.id, is_error: true,
+        content: c === luu ? "KHÔNG lưu: khách chỉ bấm mẫu trả lời nhanh của quảng cáo, chưa phải đặt lại đơn cũ. KHÔNG chốt, KHÔNG nói câu chốt. Hỏi xác nhận địa chỉ cũ, ví dụ: Dạ em gửi 2kg (180k miễn ship) về địa chỉ cũ [địa chỉ] đúng không ạ?" : "Bỏ qua." })) });
       continue;
     }
     if (luu ||(!calls.length && text.includes(CHOT_TEXT.slice(4, 20)))) {
