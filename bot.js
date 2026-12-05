@@ -128,7 +128,7 @@ Khách: "mấy ngày nhận được" → "Dạ khoảng 2–4 ngày tùy khu v�
 
 Ảnh: khách hỏi xem ảnh, hình thật, sâu trông thế nào, có khô không, đóng gói ra sao, hoặc còn nghi ngờ chất lượng thì gọi gui_anh (chọn loại phù hợp) kèm một câu ngắn, rồi hỏi tiếp để chốt đơn. Mỗi loại ảnh chỉ gửi một lần trong cuộc chat.
 
-Lưu đơn: ngay khi chốt đơn (khách đã chọn số kg và có đủ số điện thoại, địa chỉ), gọi công cụ luu_don rồi mới trả lời câu chốt mẫu.
+Lưu đơn: ngay khi chốt đơn (khách đã chọn số kg và có đủ số điện thoại, địa chỉ), gọi công cụ luu_don rồi mới trả lời câu chốt mẫu. Địa chỉ thiếu tỉnh hoặc phường/xã vẫn gọi luu_don ngay (ghi đúng thieu_dia_chi), KHÔNG tự hỏi trước; hệ thống sẽ báo khi cần hỏi khách phần thiếu.
 Khách quen: nếu có mục "KHÁCH QUEN" bên dưới, đây là khách đã mua. Chào thân mật như khách quen. Khách muốn mua lại hoặc nói "như cũ", "địa chỉ cũ" thì dùng luôn số điện thoại, địa chỉ và đơn cũ, chỉ hỏi xác nhận nhanh một câu (trừ khách cũ đã nhận hàng thì chốt luôn, xem KHÁCH CŨ ĐÃ NHẬN HÀNG; ví dụ "Dạ anh lấy 2kg như lần trước, gửi về 12 Lê Lợi Huế đúng không ạ?"), không hỏi lại từ đầu.
 
 Tính tiền: khi khách đặt nhiều gói, gọi công cụ tinh_tong_don để tính tổng, không tự cộng nhẩm.
@@ -194,10 +194,15 @@ const TOOLS = [
     input_schema: {
       type: "object",
       additionalProperties: false,
-      required: ["sdt", "dia_chi", "noi_dung", "khach_cu", ...(CHOT_TU_VIET ? ["loi_chot"] : [])],
+      required: ["sdt", "dia_chi", "thieu_dia_chi", "noi_dung", "khach_cu", ...(CHOT_TU_VIET ? ["loi_chot"] : [])],
       properties: {
         sdt: { type: "string", description: "Số điện thoại người nhận" },
         dia_chi: { type: "string", description: "Chép NGUYÊN VĂN địa chỉ khách gõ (giữ đúng chữ, không thêm/bớt dấu phẩy, không tự tách hay đổi tên xã/huyện/tỉnh, không thêm huyện khách không ghi). Khách gửi địa chỉ qua nhiều tin thì nối các tin lại theo thứ tự." },
+        thieu_dia_chi: {
+          type: "string",
+          enum: ["đủ", "tỉnh/thành phố", "phường/xã", "phường/xã và tỉnh/thành phố"],
+          description: "Địa chỉ khách gõ còn thiếu gì để giao hàng. \"đủ\": có tên phường/xã/thị trấn VÀ biết chắc tỉnh/thành phố (khách ghi rõ, hoặc ghi quận/huyện/thành phố cả nước chỉ có một như Gò Vấp, Dĩ An, Nha Trang). \"tỉnh/thành phố\": khách không ghi tỉnh và tên phường/xã/huyện khách ghi có ở nhiều tỉnh hoặc không chắc ở tỉnh nào (ví dụ \"tổ 6 phường Tân Phong\"). \"phường/xã\": chỉ có số nhà, tên đường, quận/huyện hoặc tỉnh mà không có tên phường/xã/thị trấn (ví dụ \"83 Lê Đức Thọ Gò Vấp\", \"377 Trần Quý Cáp ĐN\"); thôn/ấp/tổ không thay cho phường/xã. Viết không dấu, viết tắt (HCM, HN, ĐN, Q3, P9) vẫn tính là có. KHÔNG tự đoán thêm tỉnh hay phường vào dia_chi.",
+        },
         noi_dung: { type: "string", description: "Hàng đã đặt và tổng tiền, ví dụ: 2kg, 180.000đ miễn ship" },
         khach_cu: { type: "boolean", description: "true khi dùng SĐT, địa chỉ của đơn cũ (khách cũ mua thêm, không gửi SĐT/địa chỉ mới); false khi khách vừa gửi SĐT, địa chỉ" },
         ...(CHOT_TU_VIET ? { loi_chot: { type: "string", description: "Tin nhắn chốt đơn gửi khách: câu TỔNG ĐƠN theo đúng mẫu trong kịch bản shop (số chiếc, size/loại, tổng tiền). KHÔNG dùng câu \"Dạ! Để em chuẩn bị và gửi luôn ạ.\"" } } : {}),
@@ -247,6 +252,8 @@ const sdtDung = (sdt) => {
   const so = String(sdt || "").replace(/[^0-9]/g, "").replace(/^840?(?=[0-9]{9,10}$)/, "0");
   return /^0[35789][0-9]{8}$/.test(so) || /^02[0-9]{9}$/.test(so) ? so : "";
 };
+// Khách cũ dùng địa chỉ đơn trước (đã giao được) thì không xét thiếu
+const diaChiThieu = (i) => !i?.khach_cu && !!i?.thieu_dia_chi && i.thieu_dia_chi !== "đủ";
 function luuDon(u, { sdt, dia_chi, noi_dung }) {
   const k = (u.khach ??= { don: [] });
   Object.assign(k, { sdt, dia_chi });
@@ -331,7 +338,7 @@ async function ghiPhieuPancake(psid, message) {
 }
 function phieuDon(u, luu) {
   const gio = new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-  if (luu?.sdt) return `ĐƠN BOT ${gio}: ${luu.noi_dung} | SĐT ${luu.sdt} | ${luu.dia_chi}`;
+  if (luu?.sdt) return `ĐƠN BOT ${gio}: ${luu.noi_dung} | SĐT ${luu.sdt} | ${luu.dia_chi}` + (diaChiThieu(luu) ? ` | THIẾU ${luu.thieu_dia_chi}` : "");
   const k = u.khach;
   return `ĐƠN BOT ${gio}: khách chốt "như cũ", bot không lưu chi tiết – đọc chat/tra đơn cũ` +
     (k?.sdt ? ` (bot nhớ: SĐT ${k.sdt} | ${k.dia_chi} | đơn trước: ${k.don.at(-1)?.noi_dung || "?"})` : "");
@@ -577,6 +584,20 @@ async function reply(id, customerText, sendMot = sendFb) {
       console.log("[sđt sai] khách", id, String(luu.input?.sdt).replace(/[0-9](?=[0-9]{3})/g, "*"));
       messages.push({ role: "user", content: calls.map((c) => ({ type: "tool_result", tool_use_id: c.id, is_error: true,
         content: c === luu ? "KHÔNG lưu: số điện thoại " + luu.input?.sdt + " không đúng (số di động Việt Nam phải có 10 số, bắt đầu bằng 03, 05, 07, 08 hoặc 09). KHÔNG chốt đơn. Nhắn khách kiểm tra lại số, ví dụ \"Dạ số điện thoại " + luu.input?.sdt + " hình như bị thiếu hoặc sai số, anh/chị kiểm tra lại giúp em với ạ.\"" : "Bỏ qua." })) });
+      continue;
+    }
+    // Địa chỉ thiếu tỉnh hoặc phường/xã (chủ shop dặn 05/12/2026): hỏi khách MỘT lần trong 24 giờ, chưa nói câu chốt.
+    // Vẫn gắn nhãn + ghi phiếu ngay, để khách không trả lời thì đơn vẫn nằm trong danh sách "chưa lưu" của nhân viên.
+    if (luu && diaChiThieu(luu.input) && step < 4 && Date.now() - (u.hoiDiaChi || 0) > 24 * 3600000) {
+      const thieu = luu.input.thieu_dia_chi;
+      u.hoiDiaChi = Date.now();
+      saveState();
+      console.log("[địa chỉ thiếu] khách", id, thieu);
+      daGanNhan = true;
+      await ganNhanPancake(id);
+      ghiPhieuPancake(id, phieuDon(u, luu.input) + " – bot đã hỏi, chờ khách trả lời");
+      messages.push({ role: "user", content: calls.map((c) => ({ type: "tool_result", tool_use_id: c.id, is_error: true,
+        content: c === luu ? `CHƯA lưu: địa chỉ thiếu ${thieu}. KHÔNG nói câu chốt. Hỏi khách đúng phần thiếu bằng một câu ngắn, ví dụ "Dạ anh/chị cho em xin thêm tên ${thieu} để em lên đơn ạ." (phường/xã cũ hay mới đều được). Khách bổ sung thì gọi luu_don lại với dia_chi đã nối thêm phần khách vừa gửi; khách không biết hoặc không bổ sung mà vẫn muốn mua thì gọi luu_don lại như cũ và chốt.` : "Bỏ qua." })) });
       continue;
     }
     if (luu ||(!calls.length && text.includes(CHOT_TEXT.slice(4, 20)))) {
