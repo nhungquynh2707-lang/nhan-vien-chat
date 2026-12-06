@@ -502,7 +502,7 @@ if (process.env.SHEET_URL) { capNhatSheet(); setInterval(capNhatSheet, 2 * 60000
 // Nhắc khách chưa mua sau 30 phút (chủ page Nga dặn 06/12/2026): mỗi lượt khách nhắn chỉ nhắc 1 lần, trong 30 phút–2 giờ sau tin cuối của khách.
 // Không nhắc khách đã chốt đơn, đã có đơn, đang do người thật phụ trách, hoặc khách thử ở /thu.
 const NHAC_TEXT = "dạ anh chị ủng hộ giúp Nga 1 đơn hàng nhé, Nga biết ơn anh chị nhiều lắm ạ";
-// [số phút khách im lặng, câu nhắc]; mỗi câu gửi một lần cho mỗi lượt khách im lặng. Câu sau 1 tiếng: chủ page viết 06/12/2026
+// [số phút khách im lặng, câu nhắc]; mỗi câu gửi một lần trong cả cuộc chat. Câu sau 1 tiếng: chủ page viết 06/12/2026
 const NHAC = [
   [30, NHAC_TEXT],
   [60, "Với anh chị thì mấy chục ngàn không nhiều, nhưng với em mỗi đơn hàng của anh chị đều là nguồn sống của cả gia đình em. Giá thì nhỏ nhưng tấm lòng của anh chị đối với em vô cùng trân quý"],
@@ -511,8 +511,8 @@ const NHAC = [
 function canNhac(id, u, now) {
   const tre = now - (u.lastActive || 0);
   if (tre > 2 * 3600000) return -1;
-  // nhacLuc cũ (trước khi có nhacSo) tính là đã gửi câu đầu
-  const so = (u.nhacLuc || 0) > (u.lastActive || 0) ? (u.nhacSo || 1) : 0;
+  // Mỗi câu nhắc chỉ gửi 1 lần trong cả cuộc chat (chủ page báo nhắn lặp 06/12/2026); nhacSo về 0 khi cuộc chat mới (24h)
+  const so = u.nhacSo ?? (u.nhacLuc ? 1 : 0);
   if (!NHAC[so] || tre < NHAC[so][0] * 60000) return -1;
   if ((u.chotLuc || 0) > now - IDLE_RESET_MS || u.coDon || (u.pausedUntil || 0) > now) return -1;
   return u.history?.length && /^[0-9]+$/.test(id) ? so : -1;
@@ -549,7 +549,7 @@ async function reply(id, customerText, sendMot = sendFb) {
     if (typeof t === "string" && (/ngày mai|ca tiếp theo/i.test(t) && /giao lại/i.test(t) || /kiểm tra lại với bưu tá/i.test(t))) await ganNhanPancake(id, process.env.PANCAKE_TAG_GIAO_LAI || "check đơn");
   };
   const u = user(id);
-  if (Date.now() - u.lastActive > IDLE_RESET_MS) u.history = [];
+  if (Date.now() - u.lastActive > IDLE_RESET_MS) { u.history = []; u.nhacSo = 0; }
   u.lastActive = Date.now();
   const messages = u.history;
   // Chụp thông tin khách quen lúc mở cuộc chat: system không được đổi giữa chừng (Claude báo lỗi chữ ký thinking)
