@@ -171,13 +171,13 @@ const TOOLS = [
     name: "gui_anh",
     description: "Gửi ảnh thật của sản phẩm cho khách. " + (ANH_SHOP
       ? Object.entries(ANH_SHOP).map(([k, v]) => `${k}: ${v.mo_ta}`).join(". ")
-      : "san_pham: 2 ảnh sâu khô bốc trên tay. can_canh: sâu khô bẻ đôi giòn + sâu cận cảnh. dong_goi: túi zip đóng gói."),
+      : "gioi_thieu: ảnh Nga ngồi xe lăn cầm túi sâu 1kg, gửi kèm câu giới thiệu hoàn cảnh ở tin đầu tiên hoặc khi khách hỏi về Nga. san_pham: 2 ảnh sâu khô bốc trên tay. can_canh: sâu khô bẻ đôi giòn + sâu cận cảnh. dong_goi: túi zip đóng gói."),
     strict: true,
     input_schema: {
       type: "object",
       additionalProperties: false,
       required: ["loai"],
-      properties: { loai: { type: "string", enum: ANH_SHOP ? Object.keys(ANH_SHOP) : ["san_pham", "can_canh", "dong_goi"] } },
+      properties: { loai: { type: "string", enum: ANH_SHOP ? Object.keys(ANH_SHOP) : ["gioi_thieu", "san_pham", "can_canh", "dong_goi"] } },
     },
   },
   {
@@ -293,6 +293,7 @@ async function lichSuChat(id) {
 }
 const BASE_URL = process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : `http://localhost:${PORT}`;
 const ANH = ANH_SHOP ? Object.fromEntries(Object.entries(ANH_SHOP).map(([k, v]) => [k, v.anh])) : {
+  gioi_thieu: ["nga-gioi-thieu.jpg"],
   san_pham: ["tren-tay-1.jpg", "tren-tay-2.jpg"],
   can_canh: ["be-doi.jpg", "can-canh-1.jpg"],
   dong_goi: ["tui-zip.jpg"],
