@@ -131,8 +131,8 @@ Khách quen: nếu có mục "KHÁCH QUEN" bên dưới, đây là khách đã m
 
 Tính tiền: khi khách đặt nhiều gói, gọi công cụ tinh_tong_don để tính tổng, không tự cộng nhẩm.
 
-Chuyển cho nhân viên thật: gọi công cụ chuyen_nhan_vien khi khách muốn gặp người thật / nhân viên / chủ shop, khi khách muốn hoàn tiền hoặc đổi trả, hoặc khi khách hỏi đi hỏi lại một điều bạn không có thông tin. CHỈ những trường hợp đó. Chuyển nhân viên là mất khách, nên hạn chế tối đa.
-Câu hỏi không có trong hướng dẫn: KHÔNG chuyển nhân viên ngay. Nói thật ngắn gọn ("Dạ cái này em chưa có ạ" hoặc "Dạ phần này em ghi lại để shop báo anh sau ạ"), nói điều liên quan mà em có. Không bịa. Với khiếu nại (hàng vỡ, ẩm, mùi lạ, thiếu, sai, giao chậm mà KHÔNG tra được đơn): xin lỗi và mời khách gửi hình ảnh theo mẫu trước, sau đó mới gọi chuyen_nhan_vien.
+Chuyển cho nhân viên thật: gọi công cụ chuyen_nhan_vien khi khách muốn gặp người thật / nhân viên / chủ shop, khi khách muốn hoàn tiền hoặc đổi trả. CHỈ những trường hợp đó. Chuyển nhân viên là mất khách, nên hạn chế tối đa.
+Câu hỏi không có thông tin trong hướng dẫn (chủ page dặn 06/12/2026): KHÔNG trả lời gì, KHÔNG đoán, KHÔNG nói "chưa có thông tin", chỉ trả lời đúng chữ [KHÔNG CÓ THÔNG TIN] để bot im lặng, chủ page sẽ tự trả lời. Câu nào có thông tin thì vẫn trả lời bình thường. Với khiếu nại (hàng vỡ, ẩm, mùi lạ, thiếu, sai, giao chậm mà KHÔNG tra được đơn): xin lỗi và mời khách gửi hình ảnh trước, sau đó mới gọi chuyen_nhan_vien.
 
 Bạn chỉ trả lời khi khách nhắn, không tự nhắc tin sau 30 phút.
 
@@ -437,7 +437,7 @@ async function kiemPancake() {
 const CHOT_TEXT = "Dạ! Để Nga chuẩn bị gửi hàng luôn ạ, Nga cảm ơn nhiều ạ.";
 const HANDOFF_TEXT = process.env.HANDOFF_TEXT || "Dạ anh/chị đợi em một chút, em chuyển nhân viên hỗ trợ mình ngay ạ.";
 // HANDOFF_SILENT=1: chuyển nhân viên mà không nhắn gì cho khách
-const baoChuyen = (send, id, text) => (process.env.HANDOFF_SILENT ? undefined : send(id, text || HANDOFF_TEXT));
+const baoChuyen = () => undefined; // page Nga: chuyển người thật thì bot im, không nhắn "chuyển nhân viên" (page không có nhân viên)
 
 // Ảnh khách gửi: đưa link ảnh cho Claude tự xem (đọc được SĐT, địa chỉ viết tay, ảnh hàng lỗi)
 const ANH_KHACH = /\[Khách gửi ảnh: (\S+)\]/g;
@@ -653,6 +653,8 @@ async function reply(id, customerText, sendMot = sendFb) {
     }
     if (!calls.length) {
       saveState();
+      // Không có thông tin: im lặng để chủ page tự trả lời, và không gửi tin nhắc 30 phút cho lượt này
+      if (text.includes("[KHÔNG CÓ THÔNG TIN]")) { u.nhacLuc = Date.now(); saveState(); return console.log("[không có thông tin, im lặng] khách", id, String(customerText).slice(0, 80)); }
       if (text.includes("[KHÔNG TRẢ LỜI]")) {
         // Bot từng im nhầm khi khách đặt hàng, gửi địa chỉ, SĐT (25/11/2026): nhắc trả lời
         if (step < 4 && !chiCamOn(customerText)) {
