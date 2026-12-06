@@ -499,20 +499,30 @@ if (process.env.SHEET_URL) { capNhatSheet(); setInterval(capNhatSheet, 2 * 60000
 // Nhắc khách chưa mua sau 30 phút (chủ page Nga dặn 06/12/2026): mỗi lượt khách nhắn chỉ nhắc 1 lần, trong 30 phút–2 giờ sau tin cuối của khách.
 // Không nhắc khách đã chốt đơn, đã có đơn, đang do người thật phụ trách, hoặc khách thử ở /thu.
 const NHAC_TEXT = "dạ anh chị ủng hộ giúp Nga 1 đơn hàng nhé, Nga biết ơn anh chị nhiều lắm ạ";
+// [số phút khách im lặng, câu nhắc]; mỗi câu gửi một lần cho mỗi lượt khách im lặng. Câu sau 1 tiếng: chủ page viết 06/12/2026
+const NHAC = [
+  [30, NHAC_TEXT],
+  [60, "Với anh chị thì mấy chục ngàn không nhiều, nhưng với em mỗi đơn hàng của anh chị đều là nguồn sống của cả gia đình em. Giá thì nhỏ nhưng tấm lòng của anh chị đối với em vô cùng trân quý"],
+];
+// Trả về số thứ tự câu nhắc cần gửi, hoặc -1
 function canNhac(id, u, now) {
   const tre = now - (u.lastActive || 0);
-  if (tre < 30 * 60000 || tre > 2 * 3600000) return false;
-  if ((u.nhacLuc || 0) > (u.lastActive || 0)) return false;
-  if ((u.chotLuc || 0) > now - IDLE_RESET_MS || u.coDon || (u.pausedUntil || 0) > now) return false;
-  return !!u.history?.length && /^[0-9]+$/.test(id);
+  if (tre > 2 * 3600000) return -1;
+  // nhacLuc cũ (trước khi có nhacSo) tính là đã gửi câu đầu
+  const so = (u.nhacLuc || 0) > (u.lastActive || 0) ? (u.nhacSo || 1) : 0;
+  if (!NHAC[so] || tre < NHAC[so][0] * 60000) return -1;
+  if ((u.chotLuc || 0) > now - IDLE_RESET_MS || u.coDon || (u.pausedUntil || 0) > now) return -1;
+  return u.history?.length && /^[0-9]+$/.test(id) ? so : -1;
 }
 setInterval(async () => {
   const now = Date.now();
   for (const [id, u] of Object.entries(state.users)) {
-    if (!canNhac(id, u, now)) continue;
+    const so = canNhac(id, u, now);
+    if (so < 0) continue;
     u.nhacLuc = now;
+    u.nhacSo = so + 1;
     saveState();
-    try { await sendFb(id, NHAC_TEXT); console.log("[nhắc khách chưa mua] khách", id); }
+    try { await sendFb(id, NHAC[so][1]); console.log("[nhắc khách chưa mua] lần", so + 1, "khách", id); }
     catch (e) { console.log("Lỗi nhắc khách", id, e.message); }
   }
 }, 60000);
@@ -666,7 +676,7 @@ async function reply(id, customerText, sendMot = sendFb) {
     if (!calls.length) {
       saveState();
       // Không có thông tin: im lặng để chủ page tự trả lời, và không gửi tin nhắc 30 phút cho lượt này
-      if (text.includes("[KHÔNG CÓ THÔNG TIN]")) { u.nhacLuc = Date.now(); saveState(); return console.log("[không có thông tin, im lặng] khách", id, String(customerText).slice(0, 80)); }
+      if (text.includes("[KHÔNG CÓ THÔNG TIN]")) { u.nhacLuc = Date.now(); u.nhacSo = NHAC.length; saveState(); return console.log("[không có thông tin, im lặng] khách", id, String(customerText).slice(0, 80)); }
       if (text.includes("[KHÔNG TRẢ LỜI]")) {
         // Bot từng im nhầm khi khách đặt hàng, gửi địa chỉ, SĐT (25/11/2026): nhắc trả lời
         if (step < 4 && !chiCamOn(customerText)) {
