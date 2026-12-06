@@ -787,6 +787,8 @@ async function handle(id, text) {
   const sauChot = Date.now() - (user(id).chotLuc || 0);
   if (sauChot > 30 * 60000 && sauChot < IDLE_RESET_MS) { user(id).chotLuc = 0; return pause(id, "đã chốt đơn quá 30 phút, nhường Sapo"); }
   if (text.includes(GHI_AM)) return pause(id, "khách gửi ghi âm, nhân viên nghe");
+  // Page Nga (chủ page dặn 06/12/2026): khách chỉ gửi icon, nhãn dán, tệp bot không đọc được → không trả lời. Ảnh vẫn xem (có thể là địa chỉ).
+  if (laIcon(text)) return console.log("[icon/tệp, không trả lời] khách", id);
   if (/x[oó]a\s+d[uữ]\s*li[eệ]u/i.test(text)) {
     // Đúng như trang /xoa-du-lieu hứa: xóa mọi thứ đã lưu về khách này
     delete state.users[id];
@@ -897,6 +899,10 @@ function nguoiThat(id, app) {
 
 // Vẫy tay, like, nhãn dán đến dưới dạng ảnh có sticker_id: coi là lời chào
 const GHI_AM = "[Khách gửi tin nhắn thoại]";
+function laIcon(text) {
+  if (text.includes("[Khách gửi ảnh") || text.includes(GHI_AM)) return false;
+  return !/[\p{L}\p{N}]/u.test(text.replace(/\[Khách gửi (nhãn dán[^\]]*|một tệp|tin không có chữ)\]/g, ""));
+}
 function noiDung(msg) {
   if (msg.text) return msg.text;
   return (msg.attachments ?? []).map((a) =>
