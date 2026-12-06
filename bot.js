@@ -554,7 +554,7 @@ async function reply(id, customerText, sendMot = sendFb) {
 
   const cho = []; // video gọi khi chưa có chữ: đợi gửi sau câu trả lời
   for (let step = 0; step < 5; step++) {
-    const res = await client.messages.create({
+    const thamSo = {
       model: MODEL,
       max_tokens: 4096, // 1024 làm cụt câu trả lời dài (phần suy nghĩ ăn hết), 28/11/2026
       output_config: { effort: "medium" },
@@ -563,7 +563,17 @@ async function reply(id, customerText, sendMot = sendFb) {
       system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral", ttl: "1h" } }, ...(u.ctx ? [{ type: "text", text: u.ctx }] : [])],
       tools: TOOLS,
       messages,
-    });
+    };
+    let res;
+    try {
+      res = await client.messages.create(thamSo);
+    } catch (e) {
+      // Sửa kịch bản rồi triển khai lại: khối suy nghĩ cũ trong lịch sử chat không còn hợp lệ (lỗi 400 signature) → bỏ các khối đó, gửi lại một lần
+      if (e?.status !== 400 || !/signature/i.test(e.message || "")) throw e;
+      console.log("[bỏ suy nghĩ cũ] khách", id);
+      for (const m of messages) if (Array.isArray(m.content)) m.content = m.content.filter((x) => x.type !== "thinking" && x.type !== "redacted_thinking");
+      res = await client.messages.create(thamSo);
+    }
     const us = res.usage; console.log("[token] khách", id, "vào", us?.input_tokens, "cache đọc", us?.cache_read_input_tokens, "cache ghi", us?.cache_creation_input_tokens, "ra", us?.output_tokens);
     messages.push({ role: "assistant", content: res.content });
     const text = res.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
