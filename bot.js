@@ -515,6 +515,8 @@ function canNhac(id, u, now) {
   const so = u.nhacSo ?? (u.nhacLuc ? 1 : 0);
   if (!NHAC[so] || tre < NHAC[so][0] * 60000) return -1;
   if ((u.chotLuc || 0) > now - IDLE_RESET_MS || u.coDon || (u.pausedUntil || 0) > now) return -1;
+  // Khách đã gửi SĐT là đang đặt hàng, không nhắc "ủng hộ giúp Nga 1 đơn" nữa (07/12/2026)
+  if (u.history?.some((m) => m.role === "user" && typeof m.content === "string" && /0[35789][0-9]{8}/.test(m.content.replace(/[\s.\-]/g, "")))) return -1;
   return u.history?.length && /^[0-9]+$/.test(id) ? so : -1;
 }
 setInterval(async () => {
@@ -533,7 +535,8 @@ setInterval(async () => {
 // Tin khách chỉ là cảm ơn/ok/like/nhãn dán (được phép không trả lời). Có số (SĐT), ảnh, câu dài hay chữ khác → phải trả lời
 const chiCamOn = (s) => {
   const t = String(s).replace(/\[Khách gửi nhãn dán[^\]]*\]/g, "").trim();
-  return !t || (t.length <= 25 && !/\d/.test(t) && (!/\p{L}/u.test(t) || /ok|oke|cảm ơn|cám ơn|cam on|thank|tks|vâng|ừ|uk|dạ|được|đc/i.test(t)));
+  // chỉ dấu chấm/dấu hỏi = khách muốn hỏi giá, không tính là cảm ơn (07/12/2026)
+  return !t || (t.length <= 25 && !/\d/.test(t) && !/^[\s\p{P}]+$/u.test(t) && (!/\p{L}/u.test(t) ||/ok|oke|cảm ơn|cám ơn|cam on|thank|tks|vâng|ừ|uk|dạ|được|đc/i.test(t)));
 };
 async function reply(id, customerText, sendMot = sendFb) {
   // Kịch bản có thể tách một lượt thành nhiều tin bằng [TÁCH TIN] (ví dụ: lời chào rồi câu trả lời riêng)
@@ -919,6 +922,8 @@ const daBaoGia = (msgs) => msgs.some((m) => m.role === "assistant" &&
   /[0-9]\s*(ngàn|nghìn|k\b|\.000)/i.test(typeof m.content === "string" ? m.content : (m.content || []).map((b) => b.text || "").join(" ")));
 function laIcon(text) {
   if (text.includes("[Khách gửi ảnh") || text.includes(GHI_AM)) return false;
+  // Khách nhắn "." hay "?" sau quảng cáo là muốn hỏi giá (chủ page dặn 07/12/2026): phải trả lời
+  if (/^[\s\p{P}]+$/u.test(text)) return false;
   return !/[\p{L}\p{N}]/u.test(text.replace(/\[Khách gửi (nhãn dán[^\]]*|một tệp|tin không có chữ)\]/g, ""));
 }
 function noiDung(msg) {
