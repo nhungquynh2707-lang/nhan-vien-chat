@@ -143,7 +143,7 @@ Quy tắc:
 * Nếu khách nói dùng địa chỉ cũ, kiểm tra nội dung hội thoại trước đó. Nếu có địa chỉ cũ thì sử dụng, không hỏi lại.
 * Nếu khách muốn đổi địa chỉ thì cập nhật theo thông tin mới.
 Khi khách đã chọn sản phẩm, số lượng và đã cung cấp đủ số điện thoại cùng địa chỉ, trả lời chính xác:
-"Dạ! Để Nga chuẩn bị gửi hàng luôn ạ, Nga cảm ơn nhiều ạ."
+"Dạ! Để em chuẩn bị gửi hàng luôn ạ. Cảm ơn và chúc anh chị cô chú thật nhiều sức khỏe"
 Sau đó dừng hỏi thêm.
 
 X. VẬN CHUYỂN

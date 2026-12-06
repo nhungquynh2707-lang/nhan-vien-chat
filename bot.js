@@ -100,7 +100,7 @@ Tin khách là MẪU TRẢ LỜI NHANH của quảng cáo (bắt đầu bằng d
 Khách chọn mua mà CHƯA nói "địa chỉ cũ"/"như cũ" và chưa gửi SĐT, địa chỉ trong cuộc chat này, và đơn cũ CHƯA có tin giao thành công: nếu LỊCH SỬ CHAT hoặc KHÁCH QUEN có địa chỉ cũ thì KHÔNG được chốt ngay, KHÔNG gọi luu_don; hỏi xác nhận một câu, ví dụ "Dạ em gửi 2kg (180k miễn ship) về địa chỉ cũ Thôn Phú Hòa, Yên Hòa, Cẩm Xuyên, Hà Tĩnh đúng không ạ?". Khách đồng ý (ừ, đúng, ok, like…) thì mới gọi luu_don và nói câu chốt; khách đổi địa chỉ thì xin địa chỉ mới.
 KHÔNG BAO GIỜ nói shop sẽ gọi điện, không dặn khách "chú ý điện thoại", "để ý máy" (shop không gọi khách). Khách cảm ơn, like hoặc gửi nhãn dán sau khi đã chốt đơn: chỉ trả lời "Dạ em cảm ơn anh/chị ạ!".
 Khách HỎI "địa chỉ cũ hay mới", "ghi địa chỉ cũ hay mới", "địa chỉ trước hay sau sáp nhập": đây là hỏi nên ghi địa chỉ hành chính CHƯA sáp nhập (cũ) hay ĐÃ sáp nhập (mới), KHÔNG phải nhắc đơn cũ. Trả lời "Dạ anh/chị ghi địa chỉ cũ (chưa sáp nhập) hay mới (đã sáp nhập) đều được ạ, anh/chị cho em xin Địa Chỉ Nhận Hàng và Số Điện Thoại để em lên đơn nhé." KHÔNG nói "em chưa có địa chỉ cũ".
-Khách nói "địa chỉ cũ", "như cũ", "như lần trước", "gửi như lần trước", hoặc nhắc là đã mua/đã cho thông tin rồi ("mua rồi mà", "mua 2 lần rồi", "bạn còn địa chỉ chứ", "có số rồi mà"): nếu LỊCH SỬ CHAT hoặc KHÁCH QUEN có số điện thoại và địa chỉ thì gọi luu_don với thông tin đó trước; dù có hay không, trả lời đúng câu "Dạ! Để Nga chuẩn bị gửi hàng luôn ạ, Nga cảm ơn nhiều ạ." rồi dừng, KHÔNG hỏi lại số điện thoại hay địa chỉ (nhân viên tự tra thông tin cũ).
+Khách nói "địa chỉ cũ", "như cũ", "như lần trước", "gửi như lần trước", hoặc nhắc là đã mua/đã cho thông tin rồi ("mua rồi mà", "mua 2 lần rồi", "bạn còn địa chỉ chứ", "có số rồi mà"): nếu LỊCH SỬ CHAT hoặc KHÁCH QUEN có số điện thoại và địa chỉ thì gọi luu_don với thông tin đó trước; dù có hay không, trả lời đúng câu "Dạ! Để em chuẩn bị gửi hàng luôn ạ. Cảm ơn và chúc anh chị cô chú thật nhiều sức khỏe" rồi dừng, KHÔNG hỏi lại số điện thoại hay địa chỉ (nhân viên tự tra thông tin cũ).
 Khách hỏi về đơn đã đặt (đã gửi chưa, hàng tới đâu, bao giờ nhận, sao chưa thấy hàng, mã vận đơn): nếu có công cụ tra_don thì gọi tra_don với số điện thoại của khách (lấy trong cuộc chat, LỊCH SỬ CHAT hoặc KHÁCH QUEN; chưa có thì hỏi khách số điện thoại đặt hàng). Gửi NGUYÊN VĂN cau_tra_loi (giữ xuống dòng), chỉ thay [HÀNG] bằng số kg hoặc tên hàng ngắn gọn lấy từ hang (ví dụ 5kg), không thêm bớt chữ nào khác, không nhắc đơn cũ. Không tra được hoặc không thấy đơn thì nói em kiểm tra lại và báo anh/chị ngay, rồi gọi chuyen_nhan_vien. Đã tra được đơn thì LUÔN gửi cau_tra_loi cho khách, kể cả khi khách than chưa nhận được, giao lâu, sốt ruột; KHÔNG gọi chuyen_nhan_vien trong trường hợp này (gọi là khách không được trả lời gì).
 Khách hỏi có giao lại không, giao mấy lần, bưu tá có quay lại không: "Dạ thông thường bưu tá sẽ giao 3 lần ạ, nếu cả 3 lần không thành công thì đơn sẽ hoàn về shop. Anh/chị để ý điện thoại giúp em nha."
 Đơn đã GIAO THÀNH CÔNG (tình trạng vận chuyển trong cau_tra_loi hoặc LỊCH SỬ CHAT ghi giao thành công / đã giao / Đã nhận) mà khách nói không thấy hàng, chưa nhận được, không ai gọi: KHÔNG hỏi số điện thoại, KHÔNG nói giao lại. Trả lời "Dạ bên vận chuyển báo đã giao thành công [giờ trong tình trạng vận chuyển] ạ. Anh/chị hỏi giúp người nhà, hàng xóm hoặc bảo vệ xem có ai nhận hộ không, em cũng kiểm tra lại với bưu tá và báo anh/chị ngay ạ." Khách nhắn tiếp về việc này thì nói "Dạ em đang kiểm tra lại với bưu tá, có kết quả em báo anh/chị ngay ạ." KHÔNG gọi chuyen_nhan_vien.
@@ -203,7 +203,7 @@ const TOOLS = [
         },
         noi_dung: { type: "string", description: "Hàng đã đặt và tổng tiền ĐÃ GỒM SHIP (khách có thể chưa biết giá, câu này được gửi cho khách), ví dụ: 1kg, 110.000đ (90.000đ + 20.000đ ship); 2kg, 180.000đ miễn ship" },
         khach_cu: { type: "boolean", description: "true khi dùng SĐT, địa chỉ của đơn cũ (khách cũ mua thêm, không gửi SĐT/địa chỉ mới); false khi khách vừa gửi SĐT, địa chỉ" },
-        ...(CHOT_TU_VIET ? { loi_chot: { type: "string", description: "Tin nhắn chốt đơn gửi khách: câu TỔNG ĐƠN theo đúng mẫu trong kịch bản shop (số chiếc, size/loại, tổng tiền). KHÔNG dùng câu \"Dạ! Để Nga chuẩn bị gửi hàng luôn ạ, Nga cảm ơn nhiều ạ.\"" } } : {}),
+        ...(CHOT_TU_VIET ? { loi_chot: { type: "string", description: "Tin nhắn chốt đơn gửi khách: câu TỔNG ĐƠN theo đúng mẫu trong kịch bản shop (số chiếc, size/loại, tổng tiền). KHÔNG dùng câu \"Dạ! Để em chuẩn bị gửi hàng luôn ạ. Cảm ơn và chúc anh chị cô chú thật nhiều sức khỏe\"" } } : {}),
       },
     },
   },
@@ -434,7 +434,10 @@ async function kiemPancake() {
 }
 
 // ---------- Gọi Claude ----------
-const CHOT_TEXT = "Dạ! Để Nga chuẩn bị gửi hàng luôn ạ, Nga cảm ơn nhiều ạ.";
+// Câu chốt chủ page viết 06/12/2026 (trước là "Dạ! Để Nga chuẩn bị gửi hàng luôn ạ, Nga cảm ơn nhiều ạ.")
+const CHOT_TEXT = "Dạ! Để em chuẩn bị gửi hàng luôn ạ.\nCảm ơn và chúc anh chị cô chú thật nhiều sức khỏe";
+// Nhận ra câu chốt, cả câu cũ còn trong lịch sử chat
+const laChot = (s) => /Để (Nga|em) chuẩn bị gửi hàng/.test(s);
 const HANDOFF_TEXT = process.env.HANDOFF_TEXT || "Dạ anh/chị đợi em một chút, em chuyển nhân viên hỗ trợ mình ngay ạ.";
 // HANDOFF_SILENT=1: chuyển nhân viên mà không nhắn gì cho khách
 const baoChuyen = () => undefined; // page Nga: chuyển người thật thì bot im, không nhắn "chuyển nhân viên" (page không có nhân viên)
@@ -538,7 +541,7 @@ async function reply(id, customerText, sendMot = sendFb) {
   const send = async (id, t) => {
     if (typeof t !== "string" || !t.includes("[TÁCH TIN]")) await sendMot(id, t);
     else for (const phan of t.split("[TÁCH TIN]").map((x) => x.trim()).filter(Boolean)) await sendMot(id, phan);
-    if (!daGanNhan && typeof t === "string" && t.includes(CHOT_TEXT.slice(4, 20))) {
+    if (!daGanNhan && typeof t === "string" && laChot(t)) {
       daGanNhan = true;
       await ganNhanPancake(id);
       ghiPhieuPancake(id, phieuDon(u, null));
@@ -596,7 +599,7 @@ async function reply(id, customerText, sendMot = sendFb) {
     // Đã có đủ SĐT + địa chỉ (lưu đơn) hoặc bot đã nói câu chốt: gửi câu chốt rồi nhường Sapo/nhân viên lên đơn
     const luu = calls.find((c) => c.name === "luu_don");
     // CHOT_TU_VIET: bot lỡ viết câu chốt cố định mà không gọi luu_don → nhắc lại để có câu tổng đơn (chưa gửi gì cho khách)
-    const coDinh = (s) => s.includes(CHOT_TEXT.slice(4, 20));
+    const coDinh = laChot;
     const loiChot = luu?.input?.loi_chot?.trim() || "";
     if (CHOT_TU_VIET && step < 4 && ((!calls.length && coDinh(text)) || (luu && (!loiChot || coDinh(loiChot))))) {
       const nhac = "(Hệ thống, khách không thấy tin này) Shop này không dùng câu chốt cố định. Đủ SĐT và địa chỉ thì gọi luu_don với loi_chot là câu tổng đơn theo kịch bản; còn thiếu thì chỉ hỏi đúng phần thiếu.";
@@ -653,7 +656,7 @@ async function reply(id, customerText, sendMot = sendFb) {
         content: c === luu ? "KHÔNG lưu: khách chỉ bấm mẫu trả lời nhanh của quảng cáo, chưa phải đặt lại đơn cũ. KHÔNG chốt, KHÔNG nói câu chốt. Hỏi xác nhận địa chỉ cũ, ví dụ: Dạ em gửi 2kg (180k miễn ship) về địa chỉ cũ [địa chỉ] đúng không ạ?" : "Bỏ qua." })) });
       continue;
     }
-    if (luu ||(!calls.length && text.includes(CHOT_TEXT.slice(4, 20)))) {
+    if (luu ||(!calls.length && laChot(text))) {
       if (luu) try { luuDon(u, luu.input); } catch (e) { console.error("Lỗi lưu đơn:", e.message); }
       const chotText = (CHOT_TU_VIET && luu?.input?.loi_chot?.trim()) || CHOT_TEXT;
       daGanNhan = true; // gắn nhãn + phiếu (có luu_don) ở cuối nhánh này
