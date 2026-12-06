@@ -49,7 +49,7 @@ const HANDOFF_MS = Number(process.env.HANDOFF_HOURS || PAUSE_HOURS) * 3600 * 100
 // mỗi lượt tin của khách chưa có đơn bot chờ NHUONG_GIAY (mặc định 60 giây), nhân viên chưa trả lời thì bot trả lời
 const NHUONG_NV = !!process.env.NHUONG_NHAN_VIEN;
 const NHUONG_MS = (Number(process.env.NHUONG_GIAY) || 60) * 1000;
-const CO_DON = /SPXVN|Xác nhận đơn|giao thành công|chuẩn bị và gửi|tổng đơn/i;
+const CO_DON = /SPXVN|Xác nhận đơn|giao thành công|chuẩn bị (và )?gửi|tổng đơn/i;
 
 // ---------- Lưu trạng thái từng khách (lịch sử chat, tạm dừng AI) ----------
 let state = { users: {} };
@@ -496,6 +496,26 @@ async function capNhatSheet() {
   } catch (e) { console.error("[google sheet] lỗi đọc, giữ bản cũ:", e.message); }
 }
 if (process.env.SHEET_URL) { capNhatSheet(); setInterval(capNhatSheet, 2 * 60000); }
+// Nhắc khách chưa mua sau 30 phút (chủ page Nga dặn 06/12/2026): mỗi lượt khách nhắn chỉ nhắc 1 lần, trong 30 phút–2 giờ sau tin cuối của khách.
+// Không nhắc khách đã chốt đơn, đã có đơn, đang do người thật phụ trách, hoặc khách thử ở /thu.
+const NHAC_TEXT = "dạ anh chị ủng hộ giúp Nga 1 đơn hàng nhé, Nga biết ơn anh chị nhiều lắm ạ";
+function canNhac(id, u, now) {
+  const tre = now - (u.lastActive || 0);
+  if (tre < 30 * 60000 || tre > 2 * 3600000) return false;
+  if ((u.nhacLuc || 0) > (u.lastActive || 0)) return false;
+  if ((u.chotLuc || 0) > now - IDLE_RESET_MS || u.coDon || (u.pausedUntil || 0) > now) return false;
+  return !!u.history?.length && /^[0-9]+$/.test(id);
+}
+setInterval(async () => {
+  const now = Date.now();
+  for (const [id, u] of Object.entries(state.users)) {
+    if (!canNhac(id, u, now)) continue;
+    u.nhacLuc = now;
+    saveState();
+    try { await sendFb(id, NHAC_TEXT); console.log("[nhắc khách chưa mua] khách", id); }
+    catch (e) { console.log("Lỗi nhắc khách", id, e.message); }
+  }
+}, 60000);
 
 // Tin khách chỉ là cảm ơn/ok/like/nhãn dán (được phép không trả lời). Có số (SĐT), ảnh, câu dài hay chữ khác → phải trả lời
 const chiCamOn = (s) => {
