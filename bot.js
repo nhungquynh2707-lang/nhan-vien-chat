@@ -201,7 +201,7 @@ const TOOLS = [
           enum: ["đủ", "tỉnh/thành phố", "phường/xã", "phường/xã và tỉnh/thành phố"],
           description: "Địa chỉ khách gõ còn thiếu gì để giao hàng. \"đủ\": có tên phường/xã/thị trấn VÀ biết chắc tỉnh/thành phố (khách ghi rõ, hoặc ghi quận/huyện/thành phố cả nước chỉ có một như Gò Vấp, Dĩ An, Nha Trang). \"tỉnh/thành phố\": khách không ghi tỉnh và tên phường/xã/huyện khách ghi có ở nhiều tỉnh hoặc không chắc ở tỉnh nào (ví dụ \"tổ 6 phường Tân Phong\"). \"phường/xã\": chỉ có số nhà, tên đường, quận/huyện hoặc tỉnh mà không có tên phường/xã/thị trấn (ví dụ \"83 Lê Đức Thọ Gò Vấp\", \"377 Trần Quý Cáp ĐN\"); thôn/ấp/tổ không thay cho phường/xã. Viết không dấu, viết tắt (HCM, HN, ĐN, Q3, P9) vẫn tính là có. Khách hay KHÔNG gõ chữ \"xã\", \"phường\": tên địa danh đứng ngay trước huyện/tỉnh là phường/xã, vẫn tính là có (ví dụ \"Đức An Thuận An Đắk Mil Lâm Đồng\" = thôn Đức An, xã Thuận An, huyện Đắk Mil → \"đủ\"). Không chắc thì chọn \"đủ\", chỉ báo thiếu khi rõ ràng không có tên phường/xã nào. KHÔNG tự đoán thêm tỉnh hay phường vào dia_chi.",
         },
-        noi_dung: { type: "string", description: "Hàng đã đặt và tổng tiền, ví dụ: 2kg, 180.000đ miễn ship" },
+        noi_dung: { type: "string", description: "Hàng đã đặt và tổng tiền ĐÃ GỒM SHIP (khách có thể chưa biết giá, câu này được gửi cho khách), ví dụ: 1kg, 110.000đ (90.000đ + 20.000đ ship); 2kg, 180.000đ miễn ship" },
         khach_cu: { type: "boolean", description: "true khi dùng SĐT, địa chỉ của đơn cũ (khách cũ mua thêm, không gửi SĐT/địa chỉ mới); false khi khách vừa gửi SĐT, địa chỉ" },
         ...(CHOT_TU_VIET ? { loi_chot: { type: "string", description: "Tin nhắn chốt đơn gửi khách: câu TỔNG ĐƠN theo đúng mẫu trong kịch bản shop (số chiếc, size/loại, tổng tiền). KHÔNG dùng câu \"Dạ! Để Nga chuẩn bị gửi hàng luôn ạ, Nga cảm ơn nhiều ạ.\"" } } : {}),
       },
@@ -649,6 +649,8 @@ async function reply(id, customerText, sendMot = sendFb) {
       daGanNhan = true; // gắn nhãn + phiếu (có luu_don) ở cuối nhánh này
       // Khách cũ chốt bằng SĐT/địa chỉ đơn trước: đọc lại cho khách kiểm (chủ shop dặn 04/12/2026)
       if (luu?.input?.khach_cu) await send(id, `dạ Nga gửi ${luu.input.noi_dung} về:\nSĐT: ${luu.input.sdt}\nĐịa chỉ: ${luu.input.dia_chi}`);
+      // Chủ page dặn 06/12/2026: khách đặt luôn mà bot chưa báo giá lần nào thì báo tổng tiền trước câu chốt
+      else if (luu && !daBaoGia(messages)) await send(id, `dạ đơn hàng ${luu.input.noi_dung} ạ`);
       await send(id, chotText);
       // Ghi kết quả công cụ + câu chốt vào lịch sử: tránh lỗi 400 ở tin sau và để bot biết đơn đã lưu, không lưu lại
       if (calls.length) {
@@ -899,6 +901,9 @@ function nguoiThat(id, app) {
 
 // Vẫy tay, like, nhãn dán đến dưới dạng ảnh có sticker_id: coi là lời chào
 const GHI_AM = "[Khách gửi tin nhắn thoại]";
+// Bot đã nói con số tiền nào trong cuộc chat chưa (90 ngàn, 180k, 110.000đ)
+const daBaoGia = (msgs) => msgs.some((m) => m.role === "assistant" &&
+  /[0-9]\s*(ngàn|nghìn|k\b|\.000)/i.test(typeof m.content === "string" ? m.content : (m.content || []).map((b) => b.text || "").join(" ")));
 function laIcon(text) {
   if (text.includes("[Khách gửi ảnh") || text.includes(GHI_AM)) return false;
   return !/[\p{L}\p{N}]/u.test(text.replace(/\[Khách gửi (nhãn dán[^\]]*|một tệp|tin không có chữ)\]/g, ""));
