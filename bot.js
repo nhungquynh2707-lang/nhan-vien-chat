@@ -1001,10 +1001,13 @@ async function binhLuan(pageId, v) {
   if (!traLoi) return;
   const loi = (r, viec) => r.error && console.error(`[bình luận] lỗi ${viec}:`, JSON.stringify(r.error));
   // Có SĐT/địa chỉ: ẩn để giữ kín thông tin khách, chép thông tin vào tin nhắn riêng để nhân viên và bot Messenger thấy
-  if (coThongTin) loi(await fbApi(v.comment_id, "POST", { is_hidden: true }), "ẩn");
-  loi(await fbApi(`${v.comment_id}/comments`, "POST", { message: coThongTin ? "dạ em nhắn tin cho anh chị rồi ạ" : traLoi }), "trả lời công khai");
+  // Nhắn riêng trước: Facebook có lúc chặn (lỗi #10/1893063 trang bị hạn chế nhắn tin, 07/12/2026) thì câu công khai không được nói "đã nhắn"
   const rieng = coThongTin ? `dạ em nhận được thông tin anh chị để lại: ${v.message}\n${traLoi}` : traLoi;
-  loi(await fbApi("me/messages", "POST", { recipient: { comment_id: v.comment_id }, message: { text: rieng, metadata: BOT_TAG } }), "nhắn riêng");
+  const r = await fbApi("me/messages", "POST", { recipient: { comment_id: v.comment_id }, message: { text: rieng, metadata: BOT_TAG } });
+  loi(r, "nhắn riêng");
+  if (coThongTin) loi(await fbApi(v.comment_id, "POST", { is_hidden: true }), "ẩn");
+  const congKhai = !coThongTin ? traLoi : r.error ? "dạ em nhận được thông tin của anh chị rồi ạ" : "dạ em nhắn tin cho anh chị rồi ạ";
+  loi(await fbApi(`${v.comment_id}/comments`, "POST", { message: congKhai }), "trả lời công khai");
 }
 
 // ---------- Trang kiểm tra kết nối fanpage: /kiemtra?key=<VERIFY_TOKEN> (thêm &dangky=1 để đăng ký lại) ----------
