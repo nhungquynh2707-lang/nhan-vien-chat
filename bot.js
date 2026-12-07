@@ -1001,8 +1001,8 @@ async function binhLuan(pageId, v) {
   const loi = (r, viec) => r.error && console.error(`[bình luận] lỗi ${viec}:`, JSON.stringify(r.error));
   // Có SĐT/địa chỉ: ẩn để giữ kín thông tin khách, chép thông tin vào tin nhắn riêng để nhân viên và bot Messenger thấy
   if (coThongTin) loi(await fbApi(v.comment_id, "POST", { is_hidden: true }), "ẩn");
-  loi(await fbApi(`${v.comment_id}/comments`, "POST", { message: coThongTin ? "Dạ em nhắn tin cho chị rồi ạ" : traLoi }), "trả lời công khai");
-  const rieng = coThongTin ? `Dạ em nhận được thông tin chị để lại: ${v.message}\n${traLoi}` : traLoi;
+  loi(await fbApi(`${v.comment_id}/comments`, "POST", { message: coThongTin ? "dạ em nhắn tin cho anh chị rồi ạ" : traLoi }), "trả lời công khai");
+  const rieng = coThongTin ? `dạ em nhận được thông tin anh chị để lại: ${v.message}\n${traLoi}` : traLoi;
   loi(await fbApi("me/messages", "POST", { recipient: { comment_id: v.comment_id }, message: { text: rieng, metadata: BOT_TAG } }), "nhắn riêng");
 }
 
