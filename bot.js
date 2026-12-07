@@ -46,7 +46,7 @@ const PAUSE_MS = Number(PAUSE_HOURS) * 3600 * 1000;
 // Chuyển nhân viên (khiếu nại, đổi hàng...) dừng lâu hơn nếu đặt HANDOFF_HOURS; không đặt thì như PAUSE_HOURS
 const HANDOFF_MS = Number(process.env.HANDOFF_HOURS || PAUSE_HOURS) * 3600 * 1000;
 // NHUONG_NHAN_VIEN=1: nhân viên tự trả lời khách CHƯA có đơn thì bot không dừng PAUSE_HOURS;
-// mỗi lượt tin của khách chưa có đơn bot chờ NHUONG_GIAY (mặc định 60 giây), nhân viên chưa trả lời thì bot trả lời
+// khách chưa có đơn mà nhân viên đã nhắn trong cuộc chat: mỗi lượt bot chờ NHUONG_GIAY (mặc định 60 giây), nhân viên chưa trả lời thì bot trả lời
 const NHUONG_NV = !!process.env.NHUONG_NHAN_VIEN;
 const NHUONG_MS = (Number(process.env.NHUONG_GIAY) || 60) * 1000;
 const CO_DON = /SPXVN|Xác nhận đơn|giao thành công|chuẩn bị (và )?gửi|tổng đơn/i;
@@ -795,7 +795,8 @@ function enqueue(id, text, layQuyenSau = false) {
       .finally(() => { if (!buffers.has(id) && queues.get(id) === tail) return giveBack(id); })
       .catch(() => {});
     queues.set(id, tail);
-  }, NHUONG_NV && !user(id).khach && !user(id).coDon ? NHUONG_MS : DEBOUNCE_MS);
+    // Bình thường trả lời sau 10s; nhân viên đã nhắn khách này trong cuộc chat thì chờ NHUONG_GIAY xem nhân viên có trả lời không (chủ page Nga dặn 07/12/2026)
+  }, NHUONG_NV && !user(id).khach && !user(id).coDon && (user(id).nvLuc || 0) > Date.now() - IDLE_RESET_MS ? NHUONG_MS : DEBOUNCE_MS);
   buffers.set(id, b);
 }
 async function handle(id, text) {
