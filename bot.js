@@ -342,22 +342,26 @@ function phieuDon(u, luu) {
   return `ĐƠN BOT ${gio}: khách chốt "như cũ", bot không lưu chi tiết – đọc chat/tra đơn cũ` +
     (k?.sdt ? ` (bot nhớ: SĐT ${k.sdt} | ${k.dia_chi} | đơn trước: ${k.don.at(-1)?.noi_dung || "?"})` : "");
 }
-async function guiQuaPancake(psid, text) {
+// Gửi tin qua Pancake Public API (developer.pancake.biz/openapi/openapi.yaml): dùng khi Facebook chặn ứng dụng bot (lỗi 1893063) mà Pancake vẫn nhắn được
+async function pkGui(conv, body, viec) {
   const tk = process.env.PANCAKE_TOKEN;
   if (!tk || !trangId) return false;
   try {
-    (user(psid).quaPk ??= []).push(text.trim()); // tin vọng lại từ Pancake không phải nhân viên trả lời
-    const r = await fetch(`${PK_API}/${trangId}/conversations/${trangId}_${psid}/messages?page_access_token=${encodeURIComponent(tk)}`, {
+    const r = await fetch(`${PK_API}/${trangId}/conversations/${conv}/messages?page_access_token=${encodeURIComponent(tk)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "reply_inbox", message: text }),
+      body: JSON.stringify(body),
     }).then((x) => x.json());
-    console.log("[pancake] gửi tin thay Facebook khách", psid, r.success ? "ok" : JSON.stringify(r).slice(0, 200));
+    console.log(`[pancake] ${viec}`, conv, r.success ? "ok" : JSON.stringify(r).slice(0, 200));
     return !!r.success;
   } catch (e) {
-    console.error("[pancake] lỗi gửi tin:", e.message);
+    console.error(`[pancake] lỗi ${viec}:`, e.message);
     return false;
   }
+}
+function guiQuaPancake(psid, text) {
+  (user(psid).quaPk ??= []).push(text.trim()); // tin vọng lại từ Pancake không phải nhân viên trả lời
+  return pkGui(`${trangId}_${psid}`, { action: "reply_inbox", message: text }, "gửi tin thay Facebook");
 }
 const maNhanKhac = {}; // mã các nhãn khác "chưa lưu" (ví dụ "check đơn"), tìm theo tên
 async function ganNhanPancake(psid, tenNhan, lan = 0) {
@@ -1028,8 +1032,10 @@ async function binhLuan(pageId, v) {
   const rieng = coThongTin ? `dạ em nhận được thông tin anh chị để lại: ${v.message}\n${traLoi}` : traLoi;
   const r = await fbApi("me/messages", "POST", { recipient: { comment_id: v.comment_id }, message: { text: rieng, metadata: BOT_TAG } });
   loi(r, "nhắn riêng");
+  // Bot bị chặn nhưng nhắn từ bình luận bằng Business Suite/Pancake vẫn được (chủ page thử 07/12/2026) → nhắn qua Pancake
+  const daNhan = !r.error || (await pkGui(v.comment_id, { action: "private_replies", post_id: v.post_id, message_id: v.comment_id, from_id: v.from?.id, message: rieng }, "nhắn riêng từ bình luận"));
   if (coThongTin) loi(await fbApi(v.comment_id, "POST", { is_hidden: true }), "ẩn");
-  const congKhai = !coThongTin ? traLoi : r.error ? "dạ em nhận được thông tin của anh chị rồi ạ" : "dạ em nhắn tin cho anh chị rồi ạ";
+  const congKhai = !coThongTin ? traLoi : daNhan ? "dạ em nhắn tin cho anh chị rồi ạ" : "dạ em nhận được thông tin của anh chị rồi ạ";
   loi(await fbApi(`${v.comment_id}/comments`, "POST", { message: congKhai }), "trả lời công khai");
 }
 
