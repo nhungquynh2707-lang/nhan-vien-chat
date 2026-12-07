@@ -893,13 +893,14 @@ app.post("/webhook", (req, res) => {
     // Tin "dự bị": ứng dụng khác đang giữ quyền nhận tin chính. Giành quyền rồi mới trả lời.
     for (const ev of entry.standby ?? []) {
       const msg = ev.message;
-      if (!msg) continue;
+      // Khách bấm "Bắt đầu" lúc ứng dụng khác giữ hội thoại đến dạng postback, không có message (page Nga im lặng 07/12/2026)
+      if (!msg && !ev.postback) continue;
       // Nhân viên trả lời qua Sapo (tin do trang gửi, không có nhãn AI): AI nhường khách này
-      if (msg.is_echo) { if (msg.metadata !== BOT_TAG && nguoiThat(ev.recipient.id, msg.app_id)) nvTraLoi(ev.recipient.id, `ứng dụng ${msg.app_id} trả lời khách`, msg.text); continue; }
+      if (msg?.is_echo) { if (msg.metadata !== BOT_TAG && nguoiThat(ev.recipient.id, msg.app_id)) nvTraLoi(ev.recipient.id, `ứng dụng ${msg.app_id} trả lời khách`, msg.text); continue; }
       // Chỉ giành khi bật GIANH_QUYEN=1, để khách thường vẫn do Sapo trả lời
       if (ev.sender?.id) user(ev.sender.id).khachNhanLuc = Date.now();
       if (!process.env.GIANH_QUYEN || !ev.sender?.id || user(ev.sender.id).pausedUntil > Date.now()) continue;
-      takeThread(ev.sender.id, noiDung(msg));
+      takeThread(ev.sender.id, msg ? noiDung(msg) : ev.postback.title || ev.postback.payload || "Bắt đầu");
     }
   }
 });
