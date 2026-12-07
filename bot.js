@@ -992,6 +992,7 @@ async function soanBinhLuan(binhLuan, baiViet = "") {
 }
 const daTraLoiBL = new Set(); // shortcut: chỉ nhớ trong bộ nhớ, khởi động lại giữa lúc Facebook gửi lại sự kiện thì có thể trả lời 2 lần (hiếm)
 async function binhLuan(pageId, v) {
+  console.log("[feed]", v.item, v.verb, v.message ? "có chữ" : "không chữ", v.from?.id === pageId ? "(của page)" : "");
   if (v.item !== "comment" || v.verb !== "add" || !v.message || v.from?.id === pageId || daTraLoiBL.has(v.comment_id)) return;
   daTraLoiBL.add(v.comment_id);
   const bai = await fbApi(`${v.post_id}?fields=message`, "GET");
