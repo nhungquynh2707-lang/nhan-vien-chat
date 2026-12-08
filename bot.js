@@ -1187,7 +1187,7 @@ async function capNhatLaiLo() {
   const chot = ngayCua(Date.now() - 7 * 3600e3 - 864e5); // người dùng: chỉ lấy tới hết hôm qua, chốt lúc 7h sáng giờ VN
   if (chot === laiLoChot) return;
   try {
-    const dauThangTruoc = new Date(Date.UTC(+chot.slice(0, 4), +chot.slice(5, 7) - 2, 1)).toISOString().slice(0, 10);
+    const dauThangTruoc = [new Date(Date.UTC(+chot.slice(0, 4), +chot.slice(5, 7) - 2, 1)).toISOString().slice(0, 10), "2026-12-01"].sort().at(-1); // người dùng: bỏ tháng 11, bắt đầu từ 12/2026
     const ngays = [];
     for (let t = Date.parse(dauThangTruoc); ngayCua(t - 7 * 3600e3) <= chot; t += 864e5) ngays.push(new Date(t).toISOString().slice(0, 10));
     for (const n of ngays) if (!llNgay[n] || Date.parse(chot) - Date.parse(n) < 3 * 864e5) llNgay[n] = await posNgay(n);
