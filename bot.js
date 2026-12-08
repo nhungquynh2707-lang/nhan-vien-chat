@@ -261,6 +261,19 @@ function luuDon(u, { sdt, dia_chi, noi_dung }) {
   console.log("[đơn mới]", sdt, dia_chi, noi_dung);
   return { da_luu: true };
 }
+// Khách còn đơn chưa nhận: bot lưu đơn hoặc lịch sử chat có tin chốt/vận đơn trong 7 ngày, sau đó chưa có tin giao thành công.
+// shortcut: không tra trạng thái vận chuyển thật, đoán theo ngày; giao lâu hơn 7 ngày thì nâng lên tra đơn POS.
+function donChuaNhan(u) {
+  let donLuc = 0, giaoLuc = 0;
+  for (const dong of (u.ctx || "").split("\n")) {
+    const m = dong.match(/^(\d{4}-\d{2}-\d{2}) Shop: (.*)/);
+    if (m && /giao thành công|đã giao hàng|đã nhận hàng/i.test(m[2])) giaoLuc = Date.parse(m[1]);
+    else if (m && /SPXVN|Xác nhận đơn|chuẩn bị (và )?gửi/i.test(m[2])) donLuc = Date.parse(m[1]);
+  }
+  const d = u.khach?.don?.at(-1)?.ngay?.match(/(\d+)\/(\d+)\/(\d+)/); // ngày bot lưu đơn, dạng 8/12/2026
+  if (d) donLuc = Math.max(donLuc, Date.UTC(d[3], d[2] - 1, d[1]));
+  return donLuc > giaoLuc && Date.now() - donLuc < 7 * 864e5;
+}
 const khachQuen = (k) =>
   `KHÁCH QUEN: số điện thoại ${k.sdt}, địa chỉ ${k.dia_chi}. Các đơn đã mua: ` +
   k.don.map((d) => `${d.ngay}: ${d.noi_dung}`).join("; ") + ".";
@@ -637,11 +650,15 @@ async function reply(id, customerText, sendMot = sendFb) {
         : nhac });
       continue;
     }
-    // Vừa chốt mà khách nhắc lại "mua ủng hộ 3 túi" → bot từng xin lại SĐT/địa chỉ (Nga, khách Hà Lương 08/12/2026)
-    if (step < 4 && !calls.length && u.khach?.sdt && Date.now() - (u.chotLuc || 0) < 30 * 60000 &&
-      /(xin|cho (em|cháu|nga)|gửi cho).{0,40}(địa chỉ|số điện thoại|sđt)/i.test(text)) {
-      console.log("[không xin lại thông tin] khách", id);
-      messages.push({ role: "user", content: `(Hệ thống, khách không thấy tin này) Khách vừa chốt đơn ${donCu?.noi_dung || ""}, đã có SĐT và địa chỉ (${u.khach.dia_chi}). KHÔNG xin lại SĐT/địa chỉ. Khách nhắc lại đúng đơn vừa đặt thì chỉ cảm ơn ngắn. Khách muốn mua thêm hoặc đổi số lượng thì gọi luu_don với cả đơn mới, dùng SĐT và địa chỉ đã có.` });
+    // Khách còn đơn chưa nhận thì không xin đơn mới (chủ page dặn 08/12/2026, khách Hà Lương nhắc lại "mua ủng hộ 3 túi" bị xin lại SĐT/địa chỉ).
+    // Vừa chốt dưới 30 phút thì vẫn cho sửa đơn (đổi số lượng) bằng luu_don.
+    if (step < 4 && donChuaNhan(u) && ((!calls.length && /(xin|cho (em|cháu|nga)|gửi cho).{0,40}(địa chỉ|số điện thoại|sđt)/i.test(text)) ||
+      (luu && Date.now() - (u.chotLuc || 0) > 30 * 60000))) {
+      console.log("[còn đơn chưa nhận, không xin đơn mới] khách", id);
+      const nhac = `(Hệ thống, khách không thấy tin này) Khách đang có đơn chưa nhận${donCu ? " (" + donCu.noi_dung + ")" : ""}. KHÔNG xin SĐT/địa chỉ, KHÔNG lên đơn mới, KHÔNG nói câu chốt. Khách nhắc lại đơn đã đặt thì chỉ cảm ơn ngắn, nói đơn đang được gửi về. Khách hỏi đơn tới đâu thì tra đơn như bình thường. Khách nói rõ muốn mua thêm đơn khác thì gọi chuyen_nhan_vien với ly_do "khách còn đơn chưa nhận muốn mua thêm".`;
+      messages.push({ role: "user", content: calls.length
+        ? [...calls.map((c) => ({ type: "tool_result", tool_use_id: c.id, is_error: true, content: c === luu ? "KHÔNG lưu: khách còn đơn chưa nhận." : "Bỏ qua." })), { type: "text", text: nhac }]
+        : nhac });
       continue;
     }
     // Khách gửi số điện thoại sai (thiếu/thừa số, sai đầu số): không chốt, nhờ khách kiểm tra lại
