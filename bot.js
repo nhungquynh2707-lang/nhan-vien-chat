@@ -578,6 +578,16 @@ async function reply(id, customerText, sendMot = sendFb) {
         content: c === luu ? "KHÔNG lưu: số điện thoại " + luu.input?.sdt + " không đúng (số di động Việt Nam phải có 10 số, bắt đầu bằng 03, 05, 07, 08 hoặc 09). KHÔNG chốt đơn. Nhắn khách kiểm tra lại số, ví dụ \"Dạ số điện thoại " + luu.input?.sdt + " hình như bị thiếu hoặc sai số, anh/chị kiểm tra lại giúp em với ạ.\"" : "Bỏ qua." })) });
       continue;
     }
+    // Khách đã có đơn trước (SĐT lấy từ đơn cũ/lịch sử chat, khách không gõ lại trong cuộc chat này): KHÔNG tự chốt đơn mới,
+    // chuyển nhân viên kiểm tra (Huyền Châu 08/12/2026: khách bấm lại quảng cáo "Mua một hộp", bot chốt trùng đơn đã gửi)
+    const so9 = String(luu?.input?.sdt || "").replace(/\D/g, "").slice(-9);
+    if (luu && so9.length === 9 && step < 4 && (u.khach || (u.ctx || "").replace(/\D/g, "").includes(so9)) &&
+      !messages.some((m) => m.role === "user" && JSON.stringify(m.content).replace(/\D/g, "").includes(so9))) {
+      console.log("[khách đã có đơn, không chốt] khách", id);
+      messages.push({ role: "user", content: calls.map((c) => ({ type: "tool_result", tool_use_id: c.id, is_error: true,
+        content: c === luu ? "KHÔNG lưu: khách này đã có đơn trước rồi. KHÔNG nói câu chốt, KHÔNG gọi luu_don nữa. Gọi chuyen_nhan_vien với ly_do \"khách đã có đơn, nhân viên kiểm tra\"." : "Bỏ qua." })) });
+      continue;
+    }
     // Địa chỉ thiếu tỉnh (chủ shop dặn 05/12/2026): hỏi khách MỘT lần trong 24 giờ, chưa nói câu chốt.
     // Thiếu phường/xã thì KHÔNG hỏi nữa, chỉ ghi vào phiếu (chủ shop bảo bỏ 07/12/2026).
     // Vẫn gắn nhãn + ghi phiếu ngay, để khách không trả lời thì đơn vẫn nằm trong danh sách "chưa lưu" của nhân viên.
