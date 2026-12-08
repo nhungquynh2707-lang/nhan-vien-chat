@@ -1197,7 +1197,7 @@ async function capNhatLaiLo() {
         return { n, ...d, qc: q, hoan, lai: d.cod - d.von - d.ship - q - hoan };
       });
       const tong = (k) => hang.reduce((s, x) => s + x[k], 0);
-      dong.push([`THÁNG ${m.slice(5)}/${m.slice(0, 4)}`, tong("don"), String(Math.round(tong("kg") * 100) / 100).replace(".", ","), tong("cod"), tong("von"), tong("ship"), qc ? tong("qc") : "", tong("hoan"), tong("lai"), ""]);
+      dong.push([`TỔNG THÁNG ${+m.slice(5)} NĂM ${m.slice(0, 4)}`, tong("don"), String(Math.round(tong("kg") * 100) / 100).replace(".", ","), tong("cod"), tong("von"), tong("ship"), qc ? tong("qc") : "", tong("hoan"), tong("lai"), ""]);
       for (const x of hang) dong.push([vn(x.n), x.don, String(Math.round(x.kg * 100) / 100).replace(".", ","), x.cod, x.von, x.ship, qc ? x.qc : "", x.hoan, x.lai,
         x.n === homNay ? "hôm nay, số còn đổi" : ""]);
       dong.push(Array(10).fill(""));
