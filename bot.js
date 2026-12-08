@@ -1192,13 +1192,13 @@ async function capNhatLaiLo() {
     const thang = {};
     for (const n of ngays) (thang[n.slice(0, 7)] ??= []).push(n);
     for (const m of Object.keys(thang).sort().reverse()) {
-      const hang = thang[m].map((n) => {
+      const hang = thang[m].filter((n) => llNgay[n].don || n === homNay).map((n) => { // bỏ ngày không gửi đơn nào
         const d = llNgay[n], q = qc ? qc[n] || 0 : 0, hoan = Math.round(d.cod * DU_PHONG_HOAN);
         return { n, ...d, qc: q, hoan, lai: d.cod - d.von - d.ship - q - hoan };
       });
       const tong = (k) => hang.reduce((s, x) => s + x[k], 0);
-      dong.push([`THÁNG ${m.slice(5)}/${m.slice(0, 4)}`, tong("don"), Math.round(tong("kg") * 100) / 100, tong("cod"), tong("von"), tong("ship"), qc ? tong("qc") : "", tong("hoan"), tong("lai"), ""]);
-      for (const x of hang) dong.push([vn(x.n), x.don, Math.round(x.kg * 100) / 100, x.cod, x.von, x.ship, qc ? x.qc : "", x.hoan, x.lai,
+      dong.push([`THÁNG ${m.slice(5)}/${m.slice(0, 4)}`, tong("don"), String(Math.round(tong("kg") * 100) / 100).replace(".", ","), tong("cod"), tong("von"), tong("ship"), qc ? tong("qc") : "", tong("hoan"), tong("lai"), ""]);
+      for (const x of hang) dong.push([vn(x.n), x.don, String(Math.round(x.kg * 100) / 100).replace(".", ","), x.cod, x.von, x.ship, qc ? x.qc : "", x.hoan, x.lai,
         x.n === homNay ? "hôm nay, số còn đổi" : ""]);
       dong.push(Array(10).fill(""));
     }
