@@ -1131,6 +1131,90 @@ app.get("/hoan.csv", async (req, res) => {
   res.type("text/csv").send(hoanCache.csv);
 });
 
+// ---------- Lãi lỗ theo ngày (chủ shop 08/12/2026) ----------
+// Lãi = COD − tiền hàng − phí ship − quảng cáo − 5% COD (dự phòng hoàn). Ngày = ngày gửi đơn cho bên vận chuyển.
+// Google Sheet: =IMPORTDATA("https://<miền>/lai-lo.csv?key=<BAO_CAO_KEY>")
+const GIA_VON_KG = +(process.env.GIA_VON_KG || 61000), GIA_VON_BAO_10KG = +(process.env.GIA_VON_BAO_10KG || 570000), DU_PHONG_HOAN = 0.05;
+const vonMon = (ten, gam) => {
+  const kg = kgMot(ten, gam);
+  if (!laSau(ten) || kg == null) return null; // trứng sâu, hàng khác: chưa có giá vốn
+  return { kg, von: kg === 10 ? GIA_VON_BAO_10KG : kg * GIA_VON_KG };
+};
+const llNgay = {}; // "YYYY-MM-DD" → số liệu POS của ngày; ngày cũ tính một lần, 3 ngày gần nhất tính lại mỗi lượt
+const ngayCua = (ms) => new Date(ms + 7 * 3600e3).toISOString().slice(0, 10);
+async function posNgay(ngay) {
+  const tu = Date.parse(ngay + "T00:00:00+07:00") / 1000, d = { don: 0, kg: 0, cod: 0, von: 0, ship: 0, chuaVon: 0 };
+  for (let p = 1; p <= 30; p++) {
+    const r = await posGet(`orders?updateStatus=partner_inserted_at&startDateTime=${tu}&endDateTime=${tu + 86399}&page_size=100&page_number=${p}`);
+    if (!r.data) throw new Error(JSON.stringify(r).slice(0, 150));
+    for (const o of r.data) {
+      if (o.status === 6 || o.status === 7) continue; // đơn hủy, đã xóa
+      d.don++;
+      d.cod += o.cod ?? o.money_to_collect ?? 0;
+      d.ship += o.reconciliation?.partner_fee ?? o.partner_fee ?? 0;
+      for (const it of o.items || []) {
+        const v = vonMon(it.variation_info?.name || "", it.variation_info?.weight), sl = it.quantity || 0;
+        if (v) { d.kg += v.kg * sl; d.von += v.von * sl; } else d.chuaVon += sl;
+      }
+    }
+    if (r.data.length < 100) break;
+  }
+  return d;
+}
+// Tiền quảng cáo theo ngày từ các tài khoản quảng cáo (FB_ADS_TOKEN: mã có quyền ads_read; FB_AD_ACCOUNTS: id tài khoản, cách nhau dấu phẩy)
+async function quangCao(tuNgay, denNgay) {
+  const tk = process.env.FB_ADS_TOKEN, ds = (process.env.FB_AD_ACCOUNTS || "").split(",").map((x) => x.trim().replace(/^act_/, "")).filter(Boolean);
+  if (!tk || !ds.length) return null;
+  const out = {};
+  for (const id of ds) {
+    let url = `https://graph.facebook.com/${GRAPH_VERSION}/act_${id}/insights?fields=spend&level=account&time_increment=1&time_range=${encodeURIComponent(JSON.stringify({ since: tuNgay, until: denNgay }))}&limit=100&access_token=${tk}`;
+    while (url) {
+      const r = await fetch(url).then((x) => x.json());
+      if (r.error) throw new Error("quảng cáo " + id + ": " + r.error.message);
+      for (const x of r.data || []) out[x.date_start] = (out[x.date_start] || 0) + Math.round(+x.spend || 0);
+      url = r.paging?.next;
+    }
+  }
+  return out;
+}
+let laiLoCsv = "", laiLoLoi = "";
+async function capNhatLaiLo() {
+  try {
+    const homNay = ngayCua(Date.now()), dauThangTruoc = new Date(Date.UTC(+homNay.slice(0, 4), +homNay.slice(5, 7) - 2, 1)).toISOString().slice(0, 10);
+    const ngays = [];
+    for (let t = Date.parse(dauThangTruoc); ngayCua(t - 7 * 3600e3) <= homNay; t += 864e5) ngays.push(new Date(t).toISOString().slice(0, 10));
+    for (const n of ngays) if (!llNgay[n] || Date.parse(homNay) - Date.parse(n) < 3 * 864e5) llNgay[n] = await posNgay(n);
+    let qc = null, qcLoi = "";
+    try { qc = await quangCao(dauThangTruoc, homNay); } catch (e) { qcLoi = e.message; console.log("[lãi lỗ]", e.message); }
+    const o = (s) => `"${String(s).replace(/"/g, '""')}"`, vn = (k) => `${k.slice(8)}/${k.slice(5, 7)}/${k.slice(0, 4)}`;
+    const dong = [];
+    const thang = {};
+    for (const n of ngays) (thang[n.slice(0, 7)] ??= []).push(n);
+    for (const m of Object.keys(thang).sort().reverse()) {
+      const hang = thang[m].map((n) => {
+        const d = llNgay[n], q = qc ? qc[n] || 0 : 0, hoan = Math.round(d.cod * DU_PHONG_HOAN);
+        return { n, ...d, qc: q, hoan, lai: d.cod - d.von - d.ship - q - hoan };
+      });
+      const tong = (k) => hang.reduce((s, x) => s + x[k], 0);
+      dong.push([`THÁNG ${m.slice(5)}/${m.slice(0, 4)}`, tong("don"), Math.round(tong("kg") * 100) / 100, tong("cod"), tong("von"), tong("ship"), qc ? tong("qc") : "", tong("hoan"), tong("lai"), ""]);
+      for (const x of hang) dong.push([vn(x.n), x.don, Math.round(x.kg * 100) / 100, x.cod, x.von, x.ship, qc ? x.qc : "", x.hoan, x.lai,
+        [x.n === homNay ? "hôm nay, số còn đổi" : "", x.chuaVon ? `${x.chuaVon} món chưa có giá vốn (trứng sâu...)` : ""].filter(Boolean).join("; ")]);
+      dong.push(Array(10).fill(""));
+    }
+    const ghi = qc ? "" : qcLoi ? ` – LỖI lấy quảng cáo: ${qcLoi}` : " – CHƯA nối quảng cáo Facebook, cột quảng cáo trống";
+    laiLoCsv = [o(`LÃI LỖ THEO NGÀY – cập nhật ${new Date(Date.now() + 7 * 3600e3).toISOString().slice(11, 16)} ${vn(homNay)}; lãi = COD − tiền hàng − ship − quảng cáo − 5% COD${ghi}`),
+      "Ngày gửi hàng,Số đơn,Kg sâu,Tổng COD,Tiền hàng,Phí ship,Quảng cáo,Dự phòng hoàn 5%,Lãi,Ghi chú", ...dong.map((r) => r.map(o).join(","))].join("\n");
+    laiLoLoi = "";
+    console.log("[lãi lỗ] cập nhật", ngays.length, "ngày");
+  } catch (e) { laiLoLoi = e.message; console.log("[lãi lỗ] lỗi:", e.message); }
+}
+if (process.env.POS_API_KEY && process.env.BAO_CAO_KEY) { setTimeout(capNhatLaiLo, 20000); setInterval(capNhatLaiLo, 30 * 60000); }
+app.get("/lai-lo.csv", (req, res) => {
+  if (!process.env.BAO_CAO_KEY || req.query.key !== process.env.BAO_CAO_KEY) return res.sendStatus(403);
+  if (!laiLoCsv) return res.status(503).send(laiLoLoi ? "Lỗi: " + laiLoLoi : "Đang tính, mở lại sau 2 phút");
+  res.type("text/csv").send(laiLoCsv);
+});
+
 app.get("/", (_req, res) => res.send("Nhân viên chat đang chạy"));
 app.get("/pancake", async (_req, res) => res.json(await kiemPancake()));
 app.listen(Number(PORT), () => console.log(`Đang chạy ở cổng ${PORT}, mô hình ${MODEL}`));
