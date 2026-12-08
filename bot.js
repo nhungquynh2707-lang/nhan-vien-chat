@@ -1063,6 +1063,50 @@ app.post("/thu", async (req, res) => {
   res.json({ replies, note: paused ? "→ AI đã chuyển cho người thật và tạm dừng với khách này." : "" });
 });
 
+// ---------- Báo cáo hàng hoàn (chủ shop 08/12/2026): mỗi ngày hàng về kho bao nhiêu kg sâu canxi ----------
+// Google Sheet: =IMPORTDATA("https://<miền>/hoan.csv?key=<BAO_CAO_KEY>"), Sheet tự tải lại khoảng 1 giờ/lần
+const kgMot = (ten, gam) => {
+  let m = ten.match(/(\d+(?:[.,]\d+)?)\s*kg/i);
+  if (m) return +m[1].replace(",", ".");
+  m = ten.match(/(\d+)\s*(g|gr|gram)\b/i);
+  return m ? m[1] / 1000 : gam > 0 ? gam / 1000 : null;
+};
+const laSau = (ten) => /sâu/i.test(ten) && !/trứng/i.test(ten);
+app.get("/hoan.csv", async (req, res) => {
+  if (!process.env.BAO_CAO_KEY || req.query.key !== process.env.BAO_CAO_KEY) return res.sendStatus(403);
+  const den = Math.floor(Date.now() / 1000), tu = den - Math.min(+req.query.ngay || 30, 90) * 86400;
+  const theoNgay = {};
+  try {
+    for (let p = 1; p <= 20; p++) {
+      // Đơn đang ở "Đã hoàn" (5) / "Hoàn một phần" (15), lọc theo lúc đổi trạng thái lần cuối = lúc hàng về kho
+      const r = await posGet(`orders?filter_status[]=5&filter_status[]=15&updateStatus=-1&startDateTime=${tu}&endDateTime=${den}&page_size=100&page_number=${p}`);
+      if (!r.data) throw new Error(JSON.stringify(r).slice(0, 150));
+      for (const o of r.data) {
+        const luc = String((o.status_history || []).filter((h) => h.status === o.status).at(-1)?.updated_at || o.updated_at || o.inserted_at);
+        const t = Date.parse(/Z|[+-]\d{2}:?\d{2}$/.test(luc) ? luc : luc.replace(" ", "T") + "+07:00"); // không ghi múi giờ thì coi là giờ Việt Nam (như traDon)
+        const ngay = isNaN(t) ? "0000-00-00" : new Date(t + 7 * 3600e3).toISOString().slice(0, 10);
+        const d = (theoNgay[ngay] ??= { don: 0, kg: 0, chiTiet: [] });
+        d.don++;
+        const hang = (o.items || []).map((it) => {
+          const ten = it.variation_info?.name || "?";
+          const sl = o.status === 15 ? it.returned_count || 0 : it.quantity || 0; // hoàn một phần: chỉ tính phần trả về
+          const kg = kgMot(ten, it.variation_info?.weight);
+          if (laSau(ten) && kg != null) d.kg += kg * sl;
+          return `${ten} x${sl}${laSau(ten) && kg == null ? " (không rõ kg)" : ""}`;
+        });
+        d.chiTiet.push(`#${o.id}${o.status === 15 ? " (hoàn một phần)" : ""}: ${hang.join(", ")}${o.returned_reason_name ? " – " + o.returned_reason_name : ""}`);
+      }
+      if (r.data.length < 100) break;
+    }
+  } catch (e) { return res.status(500).send("Lỗi đọc POS: " + e.message); }
+  const o = (s) => `"${String(s).replace(/"/g, '""')}"`;
+  const dong = Object.keys(theoNgay).sort().reverse().map((k) => {
+    const d = theoNgay[k];
+    return [`${k.slice(8)}/${k.slice(5, 7)}/${k.slice(0, 4)}`, d.don, Math.round(d.kg * 100) / 100, d.chiTiet.join(" | ")].map(o).join(",");
+  });
+  res.type("text/csv").send(["Ngày hàng hoàn về,Số đơn hoàn,Kg sâu canxi,Chi tiết đơn", ...dong].join("\n"));
+});
+
 app.get("/", (_req, res) => res.send("Nhân viên chat đang chạy"));
 app.get("/pancake", async (_req, res) => res.json(await kiemPancake()));
 app.listen(Number(PORT), () => console.log(`Đang chạy ở cổng ${PORT}, mô hình ${MODEL}`));
