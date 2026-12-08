@@ -1149,6 +1149,7 @@ async function posNgay(ngay) {
     if (!r.data) throw new Error(JSON.stringify(r).slice(0, 150));
     for (const o of r.data) {
       if (o.status === 6 || o.status === 7) continue; // đơn hủy, đã xóa
+      if (!(o.items || []).some((it) => laSau(it.variation_info?.name || ""))) continue; // chủ shop bỏ trứng sâu: đơn không có sâu sấy không tính
       d.don++;
       d.cod += o.cod ?? o.money_to_collect ?? 0;
       d.ship += o.reconciliation?.partner_fee ?? o.partner_fee ?? 0;
@@ -1198,7 +1199,7 @@ async function capNhatLaiLo() {
       const tong = (k) => hang.reduce((s, x) => s + x[k], 0);
       dong.push([`THÁNG ${m.slice(5)}/${m.slice(0, 4)}`, tong("don"), Math.round(tong("kg") * 100) / 100, tong("cod"), tong("von"), tong("ship"), qc ? tong("qc") : "", tong("hoan"), tong("lai"), ""]);
       for (const x of hang) dong.push([vn(x.n), x.don, Math.round(x.kg * 100) / 100, x.cod, x.von, x.ship, qc ? x.qc : "", x.hoan, x.lai,
-        [x.n === homNay ? "hôm nay, số còn đổi" : "", x.chuaVon ? `${x.chuaVon} món chưa có giá vốn (trứng sâu...)` : ""].filter(Boolean).join("; ")]);
+        x.n === homNay ? "hôm nay, số còn đổi" : ""]);
       dong.push(Array(10).fill(""));
     }
     const ghi = qc ? "" : qcLoi ? ` – LỖI lấy quảng cáo: ${qcLoi}` : " – CHƯA nối quảng cáo Facebook, cột quảng cáo trống";
