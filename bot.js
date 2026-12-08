@@ -513,7 +513,7 @@ async function capNhatSheet() {
 }
 if (process.env.SHEET_URL) { capNhatSheet(); setInterval(capNhatSheet, 2 * 60000); }
 // Nhắc khách chưa mua sau 30 phút (chủ page Nga dặn 06/12/2026): mỗi lượt khách nhắn chỉ nhắc 1 lần, trong 30 phút–2 giờ sau tin cuối của khách.
-// Không nhắc khách đã chốt đơn, đã có đơn, đang do người thật phụ trách, hoặc khách thử ở /thu.
+// Không nhắc khách đã chốt đơn, đã có đơn (bot lưu, hoặc lịch sử chat có vận đơn/xác nhận đơn), đang do người thật phụ trách, hoặc khách thử ở /thu.
 const NHAC_TEXT = "dạ anh chị ủng hộ giúp Nga 1 đơn hàng nhé, Nga biết ơn anh chị nhiều lắm ạ";
 // [số phút khách im lặng, câu nhắc]; mỗi câu gửi một lần trong cả cuộc chat. Câu sau 1 tiếng: chủ page viết 06/12/2026
 const NHAC = [
@@ -527,7 +527,7 @@ function canNhac(id, u, now) {
   // Mỗi câu nhắc chỉ gửi 1 lần trong cả cuộc chat (chủ page báo nhắn lặp 06/12/2026); nhacSo về 0 khi cuộc chat mới (24h)
   const so = u.nhacSo ?? (u.nhacLuc ? 1 : 0);
   if (!NHAC[so] || tre < NHAC[so][0] * 60000) return -1;
-  if ((u.chotLuc || 0) > now - IDLE_RESET_MS || u.coDon || (u.pausedUntil || 0) > now) return -1;
+  if ((u.chotLuc || 0) > now - IDLE_RESET_MS || u.coDon || u.khach || CO_DON.test(u.ctx || "") || (u.pausedUntil || 0) > now) return -1;
   // Khách đã gửi SĐT là đang đặt hàng, không nhắc "ủng hộ giúp Nga 1 đơn" nữa (07/12/2026)
   if (u.history?.some((m) => m.role === "user" && typeof m.content === "string" && /0[35789][0-9]{8}/.test(m.content.replace(/[\s.\-]/g, "")))) return -1;
   return u.history?.length && /^[0-9]+$/.test(id) ? so : -1;
@@ -571,6 +571,7 @@ async function reply(id, customerText, sendMot = sendFb) {
   // Chụp thông tin khách quen lúc mở cuộc chat: system không được đổi giữa chừng (Claude báo lỗi chữ ký thinking)
   if (!messages.length) {
     const ls = sendMot === sendFb ? await lichSuChat(id) : null;
+    if (CO_DON.test(ls || "")) u.coDon = true; // lịch sử chat có vận đơn/xác nhận đơn = khách đã mua
     const capNhat = sheet.text && "CẬP NHẬT CỦA CHỦ SHOP (ưu tiên cao nhất, khác kịch bản ở trên thì làm theo phần này). Tự trả lời khách theo các cập nhật này, KHÔNG gọi chuyen_nhan_vien chỉ vì một cập nhật (ví dụ hết hàng thì báo khách, gợi ý loại khác hoặc nhận đặt trước)." +
       " Mục \"Tin chào đầu tiên\" (nếu có) là TIN ĐẦU TIÊN: gửi NGUYÊN VĂN (giữ xuống dòng) thay cho đoạn chào trong kịch bản; riêng khi khách đã gửi đủ SĐT và địa chỉ thì KHÔNG gửi tin chào, chốt đơn luôn theo kịch bản." +
       " Mục \"Câu chốt đơn\" (nếu có) là mẫu loi_chot khi chốt đơn: giữ nguyên câu chữ, chỉ thay số lượng, loại/size, tổng tiền cho đúng đơn." +
@@ -926,6 +927,8 @@ app.post("/webhook", (req, res) => {
 // Ứng dụng chỉ gửi tin tự động (không phải nhân viên): 556376998159104 gửi 3 tin chào ngay sau tin khách, có lúc chậm hơn 3 giây
 const APP_TU_DONG = (process.env.APP_TU_DONG ?? "556376998159104").split(",").map((x) => x.trim()).filter(Boolean);
 function nguoiThat(id, app, text) {
+  // Tin trang gửi có vận đơn/xác nhận đơn (POS, nhân viên) = khách đã mua, kể cả khi khách lâu chưa nhắn (Nga nhắc khách đã mua 08/12/2026)
+  if (CO_DON.test(text || "")) user(id).coDon = true;
   const pk = user(id).quaPk, i = pk?.indexOf(text?.trim());
   if (i >= 0) { pk.splice(i, 1); return false; } // tin bot vừa gửi qua Pancake
   const t = Date.now() - (user(id).khachNhanLuc || 0);
