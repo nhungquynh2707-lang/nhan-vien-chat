@@ -1182,34 +1182,36 @@ async function quangCao(tuNgay, denNgay) {
   }
   return out;
 }
-let laiLoCsv = "", laiLoLoi = "";
+let laiLoCsv = "", laiLoLoi = "", laiLoChot = "";
 async function capNhatLaiLo() {
+  const chot = ngayCua(Date.now() - 7 * 3600e3 - 864e5); // người dùng: chỉ lấy tới hết hôm qua, chốt lúc 7h sáng giờ VN
+  if (chot === laiLoChot) return;
   try {
-    const homNay = ngayCua(Date.now()), dauThangTruoc = new Date(Date.UTC(+homNay.slice(0, 4), +homNay.slice(5, 7) - 2, 1)).toISOString().slice(0, 10);
+    const dauThangTruoc = new Date(Date.UTC(+chot.slice(0, 4), +chot.slice(5, 7) - 2, 1)).toISOString().slice(0, 10);
     const ngays = [];
-    for (let t = Date.parse(dauThangTruoc); ngayCua(t - 7 * 3600e3) <= homNay; t += 864e5) ngays.push(new Date(t).toISOString().slice(0, 10));
-    for (const n of ngays) if (!llNgay[n] || Date.parse(homNay) - Date.parse(n) < 3 * 864e5) llNgay[n] = await posNgay(n);
+    for (let t = Date.parse(dauThangTruoc); ngayCua(t - 7 * 3600e3) <= chot; t += 864e5) ngays.push(new Date(t).toISOString().slice(0, 10));
+    for (const n of ngays) if (!llNgay[n] || Date.parse(chot) - Date.parse(n) < 3 * 864e5) llNgay[n] = await posNgay(n);
     let qc = null, qcLoi = "";
-    try { qc = await quangCao(dauThangTruoc, homNay); } catch (e) { qcLoi = e.message; console.log("[lãi lỗ]", e.message); }
+    try { qc = await quangCao(dauThangTruoc, chot); } catch (e) { qcLoi = e.message; console.log("[lãi lỗ]", e.message); }
     const o = (s) => `"${String(s).replace(/"/g, '""')}"`, vn = (k) => `${k.slice(8)}/${k.slice(5, 7)}/${k.slice(0, 4)}`;
     const dong = [];
     const thang = {};
     for (const n of ngays) (thang[n.slice(0, 7)] ??= []).push(n);
     for (const m of Object.keys(thang).sort().reverse()) {
-      const hang = thang[m].filter((n) => llNgay[n].don || n === homNay).map((n) => { // bỏ ngày không gửi đơn nào
+      const hang = thang[m].filter((n) => llNgay[n].don).map((n) => { // bỏ ngày không gửi đơn nào
         const d = llNgay[n], q = qc ? qc[n] || 0 : 0, hoan = Math.round(d.cod * DU_PHONG_HOAN);
         return { n, ...d, qc: q, hoan, lai: d.cod - d.von - d.ship - q - hoan };
       });
       const tong = (k) => hang.reduce((s, x) => s + x[k], 0);
       dong.push([`TỔNG THÁNG ${+m.slice(5)} NĂM ${m.slice(0, 4)}`, tong("don"), String(Math.round(tong("kg") * 100) / 100).replace(".", ","), tong("cod"), tong("von"), tong("ship"), qc ? tong("qc") : "", tong("hoan"), tong("lai"), ""]);
-      for (const x of hang) dong.push([vn(x.n), x.don, String(Math.round(x.kg * 100) / 100).replace(".", ","), x.cod, x.von, x.ship, qc ? x.qc : "", x.hoan, x.lai,
-        x.n === homNay ? "hôm nay, số còn đổi" : ""]);
+      for (const x of hang) dong.push([vn(x.n), x.don, String(Math.round(x.kg * 100) / 100).replace(".", ","), x.cod, x.von, x.ship, qc ? x.qc : "", x.hoan, x.lai, ""]);
       dong.push(Array(10).fill(""));
     }
     const ghi = qc ? "" : qcLoi ? ` – LỖI lấy quảng cáo: ${qcLoi}` : " – CHƯA nối quảng cáo Facebook, cột quảng cáo trống";
-    laiLoCsv = [o(`LÃI LỖ THEO NGÀY – cập nhật ${new Date(Date.now() + 7 * 3600e3).toISOString().slice(11, 16)} ${vn(homNay)}; lãi = COD − tiền hàng − ship − quảng cáo − 5% COD${ghi}`),
+    laiLoCsv = [o(`LÃI LỖ THEO NGÀY – số liệu đến hết ngày ${vn(chot)}, cập nhật mỗi ngày lúc 7h sáng; lãi = COD − tiền hàng − ship − quảng cáo − 5% COD${ghi}`),
       "Ngày gửi hàng,Số đơn,Kg sâu,Tổng COD,Tiền hàng,Phí ship,Quảng cáo,Dự phòng hoàn 5%,Lãi,Ghi chú", ...dong.map((r) => r.map(o).join(","))].join("\n");
     laiLoLoi = "";
+    if (qc) laiLoChot = chot; // lỗi quảng cáo thì 30 phút sau thử lại
     console.log("[lãi lỗ] cập nhật", ngays.length, "ngày");
   } catch (e) { laiLoLoi = e.message; console.log("[lãi lỗ] lỗi:", e.message); }
 }
