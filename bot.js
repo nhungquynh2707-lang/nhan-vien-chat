@@ -637,6 +637,13 @@ async function reply(id, customerText, sendMot = sendFb) {
         : nhac });
       continue;
     }
+    // Vừa chốt mà khách nhắc lại "mua ủng hộ 3 túi" → bot từng xin lại SĐT/địa chỉ (Nga, khách Hà Lương 08/12/2026)
+    if (step < 4 && !calls.length && u.khach?.sdt && Date.now() - (u.chotLuc || 0) < 30 * 60000 &&
+      /(xin|cho (em|cháu|nga)|gửi cho).{0,40}(địa chỉ|số điện thoại|sđt)/i.test(text)) {
+      console.log("[không xin lại thông tin] khách", id);
+      messages.push({ role: "user", content: `(Hệ thống, khách không thấy tin này) Khách vừa chốt đơn ${donCu?.noi_dung || ""}, đã có SĐT và địa chỉ (${u.khach.dia_chi}). KHÔNG xin lại SĐT/địa chỉ. Khách nhắc lại đúng đơn vừa đặt thì chỉ cảm ơn ngắn. Khách muốn mua thêm hoặc đổi số lượng thì gọi luu_don với cả đơn mới, dùng SĐT và địa chỉ đã có.` });
+      continue;
+    }
     // Khách gửi số điện thoại sai (thiếu/thừa số, sai đầu số): không chốt, nhờ khách kiểm tra lại
     if (luu && sdtDung(luu.input?.sdt)) luu.input.sdt = sdtDung(luu.input.sdt); // lưu số dạng 0..., nhân viên dễ dán vào POS
     if (luu && !sdtDung(luu.input?.sdt) && step < 4) {
