@@ -1072,9 +1072,15 @@ const kgMot = (ten, gam) => {
   return m ? m[1] / 1000 : gam > 0 ? gam / 1000 : null;
 };
 const laSau = (ten) => /sâu/i.test(ten) && !/trứng/i.test(ten);
+let hoanCache = { den: 0, csv: "" };
 app.get("/hoan.csv", async (req, res) => {
   if (!process.env.BAO_CAO_KEY || req.query.key !== process.env.BAO_CAO_KEY) return res.sendStatus(403);
-  const den = Math.floor(Date.now() / 1000), tu = den - Math.min(+req.query.ngay || 30, 90) * 86400;
+  // Chủ shop muốn số liệu chốt sau 18h mỗi ngày: chỉ lấy đơn đến mốc 18:00 (giờ VN) gần nhất, giữ nguyên tới mốc sau
+  const moc = new Date(Date.now() + 7 * 3600e3); moc.setUTCHours(18, 0, 0, 0);
+  let den = Math.floor(moc.getTime() / 1000) - 7 * 3600;
+  if (den > Date.now() / 1000) den -= 86400;
+  if (hoanCache.den === den) return res.type("text/csv").send(hoanCache.csv);
+  const tu = den - 30 * 86400;
   const theoNgay = {};
   try {
     for (let p = 1; p <= 20; p++) {
@@ -1106,7 +1112,9 @@ app.get("/hoan.csv", async (req, res) => {
     return [[ngay, "TỔNG NGÀY", "", `${ds.length} đơn hoàn`, tron(ds.reduce((s, x) => s + x.kg, 0)), ""],
       ...ds.map((x) => [ngay, x.vanDon, x.ma, x.hang, tron(x.kg), x.lyDo])].map((r) => r.map(o).join(","));
   });
-  res.type("text/csv").send(["Ngày hàng hoàn về,Mã vận đơn,Mã đơn POS,Hàng hoàn,Kg sâu canxi,Lý do hoàn", ...dong].join("\n"));
+  const chot = new Date((den + 7 * 3600) * 1000).toISOString();
+  hoanCache = { den, csv: [o(`Số liệu POS đến 18:00 ngày ${chot.slice(8, 10)}/${chot.slice(5, 7)}/${chot.slice(0, 4)}, tự cập nhật sau 18h mỗi ngày (30 ngày gần nhất)`), "Ngày hàng hoàn về,Mã vận đơn,Mã đơn POS,Hàng hoàn,Kg sâu canxi,Lý do hoàn", ...dong].join("\n") };
+  res.type("text/csv").send(hoanCache.csv);
 });
 
 app.get("/", (_req, res) => res.send("Nhân viên chat đang chạy"));
