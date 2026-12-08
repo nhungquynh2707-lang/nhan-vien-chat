@@ -1072,20 +1072,6 @@ const kgMot = (ten, gam) => {
   return m ? m[1] / 1000 : gam > 0 ? gam / 1000 : null;
 };
 const laSau = (ten) => /sâu/i.test(ten) && !/trứng/i.test(ten);
-// TẠM để dò bộ lọc đơn hoàn POS (08/12/2026), xóa khi xong. Chỉ trả số đếm, không trả tên/SĐT khách.
-app.get("/hoan-thu", async (req, res) => {
-  if (!process.env.BAO_CAO_KEY || req.query.key !== process.env.BAO_CAO_KEY) return res.sendStatus(403);
-  const out = {};
-  for (const [ten, y, m] of [["T9", 2026, 8], ["T10", 2026, 9], ["T11", 2026, 10], ["T12", 2026, 11]]) {
-    const tu = Math.floor(Date.UTC(y, m, 1) / 1000) - 7 * 3600, den = Math.floor(Date.UTC(y, m + 1, 1) / 1000) - 7 * 3600;
-    out[ten] = {};
-    for (const st of ["tat_ca", 0, 1, 2, 3, 4, 5, 6, 15, 16]) {
-      const r = await posGet(`orders?${st === "tat_ca" ? "" : "filter_status[]=" + st + "&"}updateStatus=inserted_at&startDateTime=${tu}&endDateTime=${den}&page_size=1`);
-      out[ten][st] = r.total_entries ?? JSON.stringify(r).slice(0, 80);
-    }
-  }
-  res.json(out);
-});
 let hoanCache = { den: 0, csv: "" };
 app.get("/hoan.csv", async (req, res) => {
   if (!process.env.BAO_CAO_KEY || req.query.key !== process.env.BAO_CAO_KEY) return res.sendStatus(403);
