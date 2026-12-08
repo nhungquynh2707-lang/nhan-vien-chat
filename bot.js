@@ -1072,6 +1072,27 @@ const kgMot = (ten, gam) => {
   return m ? m[1] / 1000 : gam > 0 ? gam / 1000 : null;
 };
 const laSau = (ten) => /sâu/i.test(ten) && !/trứng/i.test(ten);
+// TẠM để dò bộ lọc đơn hoàn POS (08/12/2026), xóa khi xong. Không trả tên/SĐT khách.
+app.get("/hoan-thu", async (req, res) => {
+  if (!process.env.BAO_CAO_KEY || req.query.key !== process.env.BAO_CAO_KEY) return res.sendStatus(403);
+  const den = Math.floor(Date.now() / 1000), tu = Math.floor(Date.UTC(2026, 10, 1) / 1000) - 7 * 3600;
+  const tom = (o) => ({ id: o.id, st: o.status, tao: o.inserted_at, sua: o.updated_at, ls: (o.status_history || []).slice(-3).map((h) => [h.old_status, h.status, h.updated_at]), hang: (o.items || []).map((i) => i.variation_info?.name).join(";").slice(0, 60) });
+  const cach = {
+    A_hien_tai: `filter_status[]=5&filter_status[]=15&updateStatus=-1&startDateTime=${tu}&endDateTime=${den}`,
+    B_update5: `filter_status[]=5&updateStatus=5&startDateTime=${tu}&endDateTime=${den}`,
+    C_updated_at: `filter_status[]=5&updateStatus=updated_at&startDateTime=${tu}&endDateTime=${den}`,
+    D_khong_ngay: "filter_status[]=5&option_sort=last_update_status_at_desc",
+    E_dang_hoan: "filter_status[]=4&option_sort=last_update_status_at_desc",
+    F_ma_hoa: `filter_status%5B%5D=5&updateStatus=-1&startDateTime=${tu}&endDateTime=${den}`,
+  };
+  const out = {};
+  for (const [k, q] of Object.entries(cach)) {
+    try { const r = await posGet(`orders?${q}&page_size=8&page_number=1`); out[k] = { tong: r.total_entries, loi: r.data ? undefined : JSON.stringify(r).slice(0, 120), mau: (r.data || []).map(tom) }; }
+    catch (e) { out[k] = { loi: e.message }; }
+  }
+  try { const r = await posGet("orders_returned?page_size=5"); out.G_don_tra = { tong: r.total_entries, khoa: r.data?.[0] && Object.keys(r.data[0]).slice(0, 40) }; } catch (e) { out.G_don_tra = { loi: e.message }; }
+  res.json(out);
+});
 let hoanCache = { den: 0, csv: "" };
 app.get("/hoan.csv", async (req, res) => {
   if (!process.env.BAO_CAO_KEY || req.query.key !== process.env.BAO_CAO_KEY) return res.sendStatus(403);
