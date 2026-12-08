@@ -1085,26 +1085,28 @@ app.get("/hoan.csv", async (req, res) => {
         const luc = String((o.status_history || []).filter((h) => h.status === o.status).at(-1)?.updated_at || o.updated_at || o.inserted_at);
         const t = Date.parse(/Z|[+-]\d{2}:?\d{2}$/.test(luc) ? luc : luc.replace(" ", "T") + "+07:00"); // không ghi múi giờ thì coi là giờ Việt Nam (như traDon)
         const ngay = isNaN(t) ? "0000-00-00" : new Date(t + 7 * 3600e3).toISOString().slice(0, 10);
-        const d = (theoNgay[ngay] ??= { don: 0, kg: 0, chiTiet: [] });
-        d.don++;
+        let kgDon = 0;
         const hang = (o.items || []).map((it) => {
           const ten = it.variation_info?.name || "?";
           const sl = o.status === 15 ? it.returned_count || 0 : it.quantity || 0; // hoàn một phần: chỉ tính phần trả về
           const kg = kgMot(ten, it.variation_info?.weight);
-          if (laSau(ten) && kg != null) d.kg += kg * sl;
+          if (laSau(ten) && kg != null) kgDon += kg * sl;
           return `${ten} x${sl}${laSau(ten) && kg == null ? " (không rõ kg)" : ""}`;
         });
-        d.chiTiet.push(`#${o.id}${o.status === 15 ? " (hoàn một phần)" : ""}: ${hang.join(", ")}${o.returned_reason_name ? " – " + o.returned_reason_name : ""}`);
+        (theoNgay[ngay] ??= []).push({ vanDon: o.partner?.extend_code || "", ma: o.id, hang: (o.status === 15 ? "(hoàn một phần) " : "") + hang.join(", "), kg: kgDon, lyDo: o.returned_reason_name || "" });
       }
       if (r.data.length < 100) break;
     }
   } catch (e) { return res.status(500).send("Lỗi đọc POS: " + e.message); }
   const o = (s) => `"${String(s).replace(/"/g, '""')}"`;
-  const dong = Object.keys(theoNgay).sort().reverse().map((k) => {
-    const d = theoNgay[k];
-    return [`${k.slice(8)}/${k.slice(5, 7)}/${k.slice(0, 4)}`, d.don, Math.round(d.kg * 100) / 100, d.chiTiet.join(" | ")].map(o).join(",");
+  const tron = (x) => Math.round(x * 100) / 100;
+  // Mỗi ngày: một dòng TỔNG NGÀY rồi từng đơn hoàn (mã vận đơn, mã đơn POS, hàng, kg, lý do)
+  const dong = Object.keys(theoNgay).sort().reverse().flatMap((k) => {
+    const ds = theoNgay[k], ngay = `${k.slice(8)}/${k.slice(5, 7)}/${k.slice(0, 4)}`;
+    return [[ngay, "TỔNG NGÀY", "", `${ds.length} đơn hoàn`, tron(ds.reduce((s, x) => s + x.kg, 0)), ""],
+      ...ds.map((x) => [ngay, x.vanDon, x.ma, x.hang, tron(x.kg), x.lyDo])].map((r) => r.map(o).join(","));
   });
-  res.type("text/csv").send(["Ngày hàng hoàn về,Số đơn hoàn,Kg sâu canxi,Chi tiết đơn", ...dong].join("\n"));
+  res.type("text/csv").send(["Ngày hàng hoàn về,Mã vận đơn,Mã đơn POS,Hàng hoàn,Kg sâu canxi,Lý do hoàn", ...dong].join("\n"));
 });
 
 app.get("/", (_req, res) => res.send("Nhân viên chat đang chạy"));
