@@ -1075,24 +1075,16 @@ const laSau = (ten) => /sâu/i.test(ten) && !/trứng/i.test(ten);
 // TẠM để dò bộ lọc đơn hoàn POS (08/12/2026), xóa khi xong. Chỉ trả số đếm, không trả tên/SĐT khách.
 app.get("/hoan-thu", async (req, res) => {
   if (!process.env.BAO_CAO_KEY || req.query.key !== process.env.BAO_CAO_KEY) return res.sendStatus(403);
-  const tu = Math.floor(Date.UTC(2026, 10, 1) / 1000) - 7 * 3600, den = tu + 8 * 86400; // đơn đặt 01–08/11
-  const dem = { trang_thai: {}, van_chuyen: {}, nhan: {}, ghi_chu_cuoi: {} }, tang = (o, k) => (o[k] = (o[k] || 0) + 1);
-  let tong = 0, loi;
-  for (let p = 1; p <= 25; p++) {
-    const r = await posGet(`orders?updateStatus=inserted_at&startDateTime=${tu}&endDateTime=${den}&page_size=100&page_number=${p}`);
-    if (!r.data) { loi = JSON.stringify(r).slice(0, 150); break; }
-    for (const o of r.data) {
-      tong++;
-      tang(dem.trang_thai, o.status + " " + (o.status_name || ""));
-      tang(dem.van_chuyen, String(o.partner?.partner_status));
-      for (const t of o.tags || []) tang(dem.nhan, t.name || String(t.id ?? t));
-      const cn = (o.partner?.extend_update || []).at(-1);
-      if (o.status === 2 || o.status === 3) tang(dem.ghi_chu_cuoi, o.status + " | " + String(cn?.status || cn?.note || "").slice(0, 50));
+  const out = {};
+  for (const [ten, y, m] of [["T9", 2026, 8], ["T10", 2026, 9], ["T11", 2026, 10], ["T12", 2026, 11]]) {
+    const tu = Math.floor(Date.UTC(y, m, 1) / 1000) - 7 * 3600, den = Math.floor(Date.UTC(y, m + 1, 1) / 1000) - 7 * 3600;
+    out[ten] = {};
+    for (const st of ["tat_ca", 0, 1, 2, 3, 4, 5, 6, 15, 16]) {
+      const r = await posGet(`orders?${st === "tat_ca" ? "" : "filter_status[]=" + st + "&"}updateStatus=inserted_at&startDateTime=${tu}&endDateTime=${den}&page_size=1`);
+      out[ten][st] = r.total_entries ?? JSON.stringify(r).slice(0, 80);
     }
-    if (r.data.length < 100) break;
   }
-  for (const k of Object.keys(dem)) dem[k] = Object.fromEntries(Object.entries(dem[k]).sort((x, y) => y[1] - x[1]).slice(0, 25));
-  res.json({ tong, loi, ...dem });
+  res.json(out);
 });
 let hoanCache = { den: 0, csv: "" };
 app.get("/hoan.csv", async (req, res) => {
