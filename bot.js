@@ -1080,40 +1080,54 @@ app.get("/hoan.csv", async (req, res) => {
   let den = Math.floor(moc.getTime() / 1000) - 7 * 3600;
   if (den > Date.now() / 1000) den -= 86400;
   if (hoanCache.den === den) return res.type("text/csv").send(hoanCache.csv);
-  const tu = den - 30 * 86400;
+  const chot = new Date((den + 7 * 3600) * 1000).toISOString().slice(0, 10); // ngày chốt, giờ VN
+  const tu = Date.UTC(+chot.slice(0, 4), +chot.slice(5, 7) - 2, 1) / 1000 - 7 * 3600; // từ ngày 1 tháng trước
   const theoNgay = {};
   try {
-    for (let p = 1; p <= 20; p++) {
+    for (let p = 1; p <= 30; p++) {
       // Đơn đang ở "Đã hoàn" (5) / "Hoàn một phần" (15), lọc theo lúc đổi trạng thái lần cuối = lúc hàng về kho
       const r = await posGet(`orders?filter_status[]=5&filter_status[]=15&updateStatus=-1&startDateTime=${tu}&endDateTime=${den}&page_size=100&page_number=${p}`);
       if (!r.data) throw new Error(JSON.stringify(r).slice(0, 150));
       for (const o of r.data) {
+        // Chủ shop chỉ cần đơn sâu sấy: bỏ món khác (trứng sâu...), đơn không có sâu sấy thì bỏ cả đơn
+        const sau = (o.items || []).filter((it) => laSau(it.variation_info?.name || ""));
+        if (!sau.length) continue;
         const luc = String((o.status_history || []).filter((h) => h.status === o.status).at(-1)?.updated_at || o.updated_at || o.inserted_at);
         const t = Date.parse(/Z|[+-]\d{2}:?\d{2}$/.test(luc) ? luc : luc.replace(" ", "T") + "+07:00"); // không ghi múi giờ thì coi là giờ Việt Nam (như traDon)
         const ngay = isNaN(t) ? "0000-00-00" : new Date(t + 7 * 3600e3).toISOString().slice(0, 10);
         let kgDon = 0;
-        const hang = (o.items || []).map((it) => {
-          const ten = it.variation_info?.name || "?";
+        const hang = sau.map((it) => {
+          const ten = it.variation_info.name;
           const sl = o.status === 15 ? it.returned_count || 0 : it.quantity || 0; // hoàn một phần: chỉ tính phần trả về
           const kg = kgMot(ten, it.variation_info?.weight);
-          if (laSau(ten) && kg != null) kgDon += kg * sl;
-          return `${ten} x${sl}${laSau(ten) && kg == null ? " (không rõ kg)" : ""}`;
+          if (kg != null) kgDon += kg * sl;
+          return `${ten} x${sl}${kg == null ? " (không rõ kg)" : ""}`;
         });
-        (theoNgay[ngay] ??= []).push({ vanDon: o.partner?.extend_code || "", ma: o.id, hang: (o.status === 15 ? "(hoàn một phần) " : "") + hang.join(", "), kg: kgDon, lyDo: o.returned_reason_name || "" });
+        (theoNgay[ngay] ??= []).push({ vanDon: o.partner?.extend_code || "", hang: (o.status === 15 ? "(hoàn một phần) " : "") + hang.join(", "), kg: kgDon, lyDo: o.returned_reason_name || "" });
       }
       if (r.data.length < 100) break;
     }
   } catch (e) { return res.status(500).send("Lỗi đọc POS: " + e.message); }
   const o = (s) => `"${String(s).replace(/"/g, '""')}"`;
-  const tron = (x) => Math.round(x * 100) / 100;
-  // Mỗi ngày: một dòng TỔNG NGÀY rồi từng đơn hoàn (mã vận đơn, mã đơn POS, hàng, kg, lý do)
-  const dong = Object.keys(theoNgay).sort().reverse().flatMap((k) => {
-    const ds = theoNgay[k], ngay = `${k.slice(8)}/${k.slice(5, 7)}/${k.slice(0, 4)}`;
-    return [[ngay, "TỔNG NGÀY", "", `${ds.length} đơn hoàn`, tron(ds.reduce((s, x) => s + x.kg, 0)), ""],
-      ...ds.map((x) => [ngay, x.vanDon, x.ma, x.hang, tron(x.kg), x.lyDo])].map((r) => r.map(o).join(","));
-  });
-  const chot = new Date((den + 7 * 3600) * 1000).toISOString();
-  hoanCache = { den, csv: [o(`Số liệu POS đến 18:00 ngày ${chot.slice(8, 10)}/${chot.slice(5, 7)}/${chot.slice(0, 4)}, tự cập nhật sau 18h mỗi ngày (30 ngày gần nhất)`), "Ngày hàng hoàn về,Mã vận đơn,Mã đơn POS,Hàng hoàn,Kg sâu canxi,Lý do hoàn", ...dong].join("\n") };
+  const so = (x) => String(Math.round(x * 100) / 100).replace(".", ","); // Sheet tiếng Việt đọc dấu phẩy là số thập phân
+  const ngayVN = (k) => `${k.slice(8)}/${k.slice(5, 7)}/${k.slice(0, 4)}`;
+  // Mỗi tháng (mới nhất trước): dòng THÁNG, rồi từng ngày từ đầu tháng (kg cả ngày + cộng dồn trên dòng đầu của ngày), mỗi đơn một dòng
+  const thang = {};
+  for (const k of Object.keys(theoNgay).sort()) (thang[k.slice(0, 7)] ??= []).push(k);
+  const dong = [];
+  for (const m of Object.keys(thang).sort().reverse()) {
+    const ngays = thang[m], tatCa = ngays.flatMap((k) => theoNgay[k]);
+    dong.push([`THÁNG ${m.slice(5)}/${m.slice(0, 4)}: ${tatCa.length} đơn hoàn, tổng ${so(tatCa.reduce((s, x) => s + x.kg, 0))} kg sâu sấy`, "", "", "", "", "", ""]);
+    let congDon = 0;
+    for (const k of ngays) {
+      const ds = theoNgay[k], kgNgay = ds.reduce((s, x) => s + x.kg, 0);
+      congDon += kgNgay;
+      ds.forEach((x, i) => dong.push([i ? "" : ngayVN(k), i ? "" : so(kgNgay), i ? "" : so(congDon), x.vanDon, x.hang, so(x.kg), x.lyDo]));
+    }
+    dong.push(["", "", "", "", "", "", ""]);
+  }
+  hoanCache = { den, csv: [o(`HÀNG HOÀN SÂU SẤY – số liệu POS đến 18:00 ngày ${ngayVN(chot)}, tự cập nhật sau 18h mỗi ngày`),
+    "Ngày hàng về kho,Kg cả ngày,Cộng dồn từ đầu tháng (kg),Mã vận đơn,Hàng hoàn,Kg của đơn,Lý do hoàn", ...dong.map((r) => r.map(o).join(","))].join("\n") };
   res.type("text/csv").send(hoanCache.csv);
 });
 
