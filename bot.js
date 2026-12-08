@@ -1168,11 +1168,15 @@ async function quangCao(tuNgay, denNgay) {
   if (!tk || !ds.length) return null;
   const out = {};
   for (const id of ds) {
+    const tk0 = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/act_${id}?fields=currency&access_token=${tk}`).then((x) => x.json());
+    if (tk0.error) throw new Error("quảng cáo " + id + ": " + tk0.error.message);
+    const tyGia = tk0.currency === "VND" ? 1 : +process.env["TY_GIA_" + tk0.currency]; // tài khoản QC tính bằng ngoại tệ thì đổi ra VNĐ
+    if (!tyGia) throw new Error(`tài khoản quảng cáo ${id} tính bằng ${tk0.currency}, chưa đặt biến TY_GIA_${tk0.currency}`);
     let url = `https://graph.facebook.com/${GRAPH_VERSION}/act_${id}/insights?fields=spend&level=account&time_increment=1&time_range=${encodeURIComponent(JSON.stringify({ since: tuNgay, until: denNgay }))}&limit=100&access_token=${tk}`;
     while (url) {
       const r = await fetch(url).then((x) => x.json());
       if (r.error) throw new Error("quảng cáo " + id + ": " + r.error.message);
-      for (const x of r.data || []) out[x.date_start] = (out[x.date_start] || 0) + Math.round(+x.spend || 0);
+      for (const x of r.data || []) out[x.date_start] = (out[x.date_start] || 0) + Math.round((+x.spend || 0) * tyGia);
       url = r.paging?.next;
     }
   }
