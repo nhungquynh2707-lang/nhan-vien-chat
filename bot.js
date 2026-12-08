@@ -344,30 +344,22 @@ function phieuDon(u, luu) {
   return `ĐƠN BOT ${gio}: khách chốt "như cũ", bot không lưu chi tiết – đọc chat/tra đơn cũ` +
     (k?.sdt ? ` (bot nhớ: SĐT ${k.sdt} | ${k.dia_chi} | đơn trước: ${k.don.at(-1)?.noi_dung || "?"})` : "");
 }
-const maNhanKhac = {}; // mã các nhãn khác "chưa lưu" (ví dụ "check đơn"), tìm theo tên
-async function ganNhanPancake(psid, tenNhan, lan = 0) {
+async function ganNhanPancake(psid, tenNhan) {
   const tk = process.env.PANCAKE_TOKEN;
   if (!tk || !trangId || !/^[0-9]+$/.test(psid)) return;
   const ten = (tenNhan || process.env.PANCAKE_TAG || "chưa lưu").trim().toLowerCase();
   try {
     const q = "page_access_token=" + encodeURIComponent(tk);
-    let ma = tenNhan ? maNhanKhac[ten] : nhanId;
-    if (ma == null) {
-      const r = await fetch(`${PK_API}/${trangId}/tags?${q}`).then((x) => x.json());
-      ma = r.tags?.find((t) => t.text?.trim().toLowerCase() === ten)?.id;
-      if (ma == null) return console.error("[pancake] không thấy nhãn", ten, JSON.stringify(r).slice(0, 200));
-      if (tenNhan) maNhanKhac[ten] = ma; else nhanId = ma;
-    }
+    // Tra mã nhãn theo tên MỖI LẦN: 07/12 người dùng đổi tên nhãn page Nga, bot nhớ mã cũ nên gắn nhầm "đã đặt đơn" thay "chưa lưu" tới khi khởi động lại → sót đơn 08/12
+    const rt = await fetch(`${PK_API}/${trangId}/tags?${q}`).then((x) => x.json());
+    const ma = rt.tags?.find((t) => t.text?.trim().toLowerCase() === ten)?.id;
+    if (ma == null) return console.error("[pancake] không thấy nhãn", ten, JSON.stringify(rt).slice(0, 200));
+    if (!tenNhan) nhanId = ma;
     const r = await fetch(`${PK_API}/${trangId}/conversations/${trangId}_${psid}/tags?${q}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "add", tag_id: String(ma) }),
     }).then((x) => x.json());
-    // Nhãn bị xóa rồi tạo lại trên Pancake thì mã nhãn đổi: tìm lại mã và gắn lần nữa
-    if (!r.success && !lan && /tag_id_not_found/.test(JSON.stringify(r))) {
-      if (tenNhan) delete maNhanKhac[ten]; else nhanId = null;
-      return ganNhanPancake(psid, tenNhan, 1);
-    }
     console.log("[pancake] gắn nhãn", ten, "khách", psid, r.success ? "ok" : JSON.stringify(r).slice(0, 200));
     if (r.success) pkDem.ok++; else { pkDem.loi++; pkDem.loi_cuoi = JSON.stringify(r).slice(0, 200); }
   } catch (e) {
