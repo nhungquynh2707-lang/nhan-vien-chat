@@ -539,11 +539,19 @@ async function capNhatSheet() {
 if (process.env.SHEET_URL) { capNhatSheet(); setInterval(capNhatSheet, 2 * 60000); }
 // Nhắc khách chưa mua sau 30 phút (chủ page Nga dặn 06/12/2026): mỗi lượt khách nhắn chỉ nhắc 1 lần, trong 30 phút–2 giờ sau tin cuối của khách.
 // Không nhắc khách đã chốt đơn, đã có đơn (bot lưu, hoặc lịch sử chat có vận đơn/xác nhận đơn), đang do người thật phụ trách, hoặc khách thử ở /thu.
-const NHAC_TEXT = "dạ anh chị ủng hộ giúp Nga 1 đơn hàng nhé, Nga biết ơn anh chị nhiều lắm ạ";
-// [số phút khách im lặng, câu nhắc]; mỗi câu gửi một lần trong cả cuộc chat. Câu sau 1 tiếng: chủ page viết 06/12/2026
+// Xưng hô lấy theo tin bot nhắn khách gần nhất (bot đã xưng theo khách), mặc định em / anh chị (chủ page dặn 10/12/2026)
+const tu = (w) => new RegExp(`(?<!\\p{L})(${w})(?!\\p{L})`, "iu");
+function xungHo(u) {
+  const t = [...(u.gan || [])].reverse().find((m) => m.ai === "bot")?.text || "";
+  const xung = tu("cháu").test(t) ? "cháu" : /(?<!\p{L})Nga(?!\p{L})/u.test(t) ? "Nga" : "em";
+  const goi = (xung === "cháu" && t.match(tu("cô chú|cô|chú|bác|ông|bà"))?.[1].toLowerCase())
+    || (/anh\s*\/\s*chị|anh chị/iu.test(t) ? "anh chị" : tu("anh").test(t) ? "anh" : tu("chị").test(t) ? "chị" : "anh chị");
+  return { xung, goi };
+}
+// [số phút khách im lặng, câu nhắc, ảnh gửi kèm]; mỗi câu gửi một lần trong cả cuộc chat. Câu sau 1 tiếng + ảnh: chủ page gửi 06/12 và 10/12/2026
 const NHAC = [
-  [30, NHAC_TEXT],
-  [60, "Với anh chị thì mấy chục ngàn không nhiều, nhưng với em mỗi đơn hàng của anh chị đều là nguồn sống của cả gia đình em. Giá thì nhỏ nhưng tấm lòng của anh chị đối với em vô cùng trân quý"],
+  [30, ({ xung, goi }) => `dạ ${goi} ủng hộ giúp ${xung} 1 đơn hàng nhé, ${xung} biết ơn ${goi} nhiều lắm ạ`],
+  [60, ({ xung, goi }) => `Với ${goi} thì mấy chục ngàn không nhiều, nhưng với ${xung} mỗi đơn hàng của ${goi} đều là nguồn sống của cả gia đình ${xung}. Giá thì nhỏ nhưng tấm lòng của ${goi} đối với ${xung} vô cùng trân quý`, "nga-1kg.jpg"],
 ];
 // Trả về số thứ tự câu nhắc cần gửi, hoặc -1
 function canNhac(id, u, now) {
@@ -565,7 +573,11 @@ setInterval(async () => {
     u.nhacLuc = now;
     u.nhacSo = so + 1;
     saveState();
-    try { await sendFb(id, NHAC[so][1]); console.log("[nhắc khách chưa mua] lần", so + 1, "khách", id); }
+    try {
+      await sendFb(id, NHAC[so][1](xungHo(u)));
+      if (NHAC[so][2]) await sendFb(id, { image: `${BASE_URL}/anh/${NHAC[so][2]}` });
+      console.log("[nhắc khách chưa mua] lần", so + 1, "khách", id);
+    }
     catch (e) { console.log("Lỗi nhắc khách", id, e.message); }
   }
 }, 60000);
