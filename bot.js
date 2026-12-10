@@ -1233,9 +1233,9 @@ app.get("/bai-hoc", (req, res) => {
 });
 
 // ---------- Lãi lỗ theo ngày (chủ shop 08/12/2026) ----------
-// Lãi = COD − tiền hàng − phí ship − quảng cáo − 5% COD (dự phòng hoàn). Ngày = ngày gửi đơn cho bên vận chuyển.
+// Lãi = COD − tiền hàng − phí ship − quảng cáo − 20% COD (dự phòng hoàn). Ngày = ngày gửi đơn cho bên vận chuyển.
 // Google Sheet: =IMPORTDATA("https://<miền>/lai-lo.csv?key=<BAO_CAO_KEY>")
-const GIA_VON_HOP = +(process.env.GIA_VON_HOP || 15000), DU_PHONG_HOAN = 0.05; // chủ shop 11/12/2026: 15k/hộp
+const GIA_VON_HOP = +(process.env.GIA_VON_HOP || 15000), DU_PHONG_HOAN = 0.2; // chủ shop 11/12/2026: 15k/hộp, dự phòng hoàn 20%
 const llNgay = {}; // "YYYY-MM-DD" → số liệu POS của ngày; ngày cũ tính một lần, 3 ngày gần nhất tính lại mỗi lượt
 const ngayCua = (ms) => new Date(ms + 7 * 3600e3).toISOString().slice(0, 10);
 async function posNgay(ngay) {
@@ -1303,8 +1303,8 @@ async function capNhatLaiLo() {
       dong.push(Array(10).fill(""));
     }
     const ghi = qc ? "" : qcLoi ? ` – LỖI lấy quảng cáo: ${qcLoi}` : " – CHƯA nối quảng cáo Facebook, cột quảng cáo trống";
-    laiLoCsv = [o(`HUYỀN CHÂU – LÃI LỖ THEO NGÀY – số liệu đến hết ngày ${vn(chot)}, cập nhật mỗi ngày lúc 7h sáng; lãi = COD − tiền hàng − ship − quảng cáo − 5% COD${ghi}`),
-      "Ngày gửi hàng,Số đơn,Số hộp,Tổng COD,Tiền hàng,Phí ship,Quảng cáo,Dự phòng hoàn 5%,Lãi,Ghi chú", ...dong.map((r) => r.map(o).join(","))].join("\n");
+    laiLoCsv = [o(`HUYỀN CHÂU – LÃI LỖ THEO NGÀY – số liệu đến hết ngày ${vn(chot)}, cập nhật mỗi ngày lúc 7h sáng; lãi = COD − tiền hàng − ship − quảng cáo − 20% COD${ghi}`),
+      "Ngày gửi hàng,Số đơn,Số hộp,Tổng COD,Tiền hàng,Phí ship,Quảng cáo,Dự phòng hoàn 20%,Lãi,Ghi chú", ...dong.map((r) => r.map(o).join(","))].join("\n");
     laiLoLoi = "";
     if (qc) laiLoChot = chot; // lỗi quảng cáo thì 30 phút sau thử lại
     console.log("[lãi lỗ] cập nhật", ngays.length, "ngày");
