@@ -557,6 +557,9 @@ const NHAC = [
 function canNhac(id, u, now) {
   const tre = now - (u.lastActive || 0);
   if (tre > 2 * 3600000) return -1;
+  // Không nhắn khách từ 23h đến 5h sáng giờ Việt Nam (chủ page dặn 10/12/2026)
+  const gio = Number(new Date(now).toLocaleString("en-US", { timeZone: "Asia/Ho_Chi_Minh", hour: "numeric", hourCycle: "h23" }));
+  if (gio >= 23 || gio < 5) return -1;
   // Mỗi câu nhắc chỉ gửi 1 lần trong cả cuộc chat (chủ page báo nhắn lặp 06/12/2026); nhacSo về 0 khi cuộc chat mới (24h)
   const so = u.nhacSo ?? (u.nhacLuc ? 1 : 0);
   if (!NHAC[so] || tre < NHAC[so][0] * 60000) return -1;
