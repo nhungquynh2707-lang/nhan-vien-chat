@@ -555,7 +555,8 @@ async function reply(id, customerText, sendMot = sendFb) {
     });
     const us = res.usage; console.log("[token] khách", id, "vào", us?.input_tokens, "cache đọc", us?.cache_read_input_tokens, "cache ghi", us?.cache_creation_input_tokens, "ra", us?.output_tokens);
     messages.push({ role: "assistant", content: res.content });
-    const text = res.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
+    let text = res.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
+    if (RAC_XML.test(text)) { console.log("[bỏ tin lỗi định dạng] khách", id, text.slice(0, 80)); text = ""; }
 
     if (res.stop_reason === "refusal") {
       await baoChuyen(send, id);
@@ -970,6 +971,8 @@ const TOOL_BL = {
     required: ["tra_loi", "co_sdt_dia_chi"],
   },
 };
+// Mô hình đôi khi viết lộ cú pháp gọi công cụ ra chữ (Nga Cố Gắng 12/12/2026 gửi "<parameter name=\"co_sdt_dia_chi\">false" cho khách): không gửi
+const RAC_XML = /<\/?(parameter|invoke|function_calls|antml)|name="[a-z_]+">/i;
 async function soanBinhLuan(binhLuan, baiViet = "") {
   const res = await client.messages.create({
     model: MODEL,
@@ -983,7 +986,7 @@ async function soanBinhLuan(binhLuan, baiViet = "") {
   const r = res.content.find((b) => b.type === "tool_use")?.input ?? {};
   // Mô hình đôi khi trả '""' hoặc [KHÔNG TRẢ LỜI] thay cho chuỗi rỗng: coi là không trả lời
   const traLoi = String(r.tra_loi || "").replace(/\[(KHÔNG TRẢ LỜI|KHÔNG CÓ THÔNG TIN)\]/g, "").replace(/\[TÁCH TIN\]/g, " ").replace(/^["'\s]+|["'\s]+$/g, "");
-  return { traLoi, coThongTin: !!r.co_sdt_dia_chi };
+  return { traLoi: RAC_XML.test(traLoi) ? "" : traLoi, coThongTin: !!r.co_sdt_dia_chi };
 }
 const daTraLoiBL = new Set(); // shortcut: chỉ nhớ trong bộ nhớ, khởi động lại giữa lúc Facebook gửi lại sự kiện thì có thể trả lời 2 lần (hiếm)
 async function binhLuan(pageId, v) {
