@@ -244,9 +244,9 @@ const TOOLS = [
 ].filter((t) => (t.name === "tra_don" ? !!process.env.POS_API_KEY : true)).filter((t) => (t.name === "gui_anh" ? SHOP_FILE === "shop.txt" || !!ANH_SHOP : t.name === "gui_video" ? !!VIDEO : true));
 
 const vnd = (n) => n.toLocaleString("vi-VN") + "đ";
-function tinhTongDon({ items }) {
+function tinhTongDon({ items }, mienShip) {
   const tamTinh = items.reduce((s, it) => s + it.so_luong * it.don_gia, 0);
-  const ship = tamTinh >= Number(FREE_SHIP_FROM) ? 0 : Number(SHIP_FEE);
+  const ship = mienShip || tamTinh >= Number(FREE_SHIP_FROM) ? 0 : Number(SHIP_FEE);
   return {
     chi_tiet: items.map((it) => `${it.ten} x${it.so_luong} = ${vnd(it.so_luong * it.don_gia)}`),
     tam_tinh: vnd(tamTinh),
@@ -592,6 +592,29 @@ setInterval(async () => {
 }, 60000);
 
 // Tin khách chỉ là cảm ơn/ok/like/nhãn dán (được phép không trả lời). Có số (SĐT), ảnh, câu dài hay chữ khác → phải trả lời
+// Khách đòi miễn ship mà im 12 tiếng chưa mua: nhắn 1 lần cho miễn ship (chủ shop 11/12/2026)
+const DOI_MIEN_SHIP = /mi[eễ]n( ph[ií])? ?ship|fr[e]+ ?ship|bao ship|ship free|kh[oô]ng (m[aấ]t|t[ií]nh) (ph[ií] |ti[eề]n )?ship|b[oỏ] (ph[ií] |ti[eề]n )?ship/i;
+const LOI_MIEN_SHIP = (u) => { const { xung, goi } = xungHo(u); return `Dạ ${xung} miễn ship cho ${goi} rồi nha, ${goi} cần thì nhắn ${xung} lên đơn ạ`; };
+function canMienShip(id, u, now) {
+  const im = now - (u.lastActive || 0), gio = new Date(now + 7 * 3600e3).getUTCHours();
+  if (im < 12 * 3600e3 || im > 23 * 3600e3 || gio < 7 || gio >= 22) return false; // Messenger chỉ cho nhắn trong 24h; không nhắn đêm
+  if (u.mienShipLuc > now - IDLE_RESET_MS || (u.chotLuc || 0) > now - IDLE_RESET_MS || (u.pausedUntil || 0) > now || !/^[0-9]+$/.test(id)) return false;
+  const khach = (u.history || []).filter((m) => m.role === "user" && typeof m.content === "string" && !m.content.trim().startsWith("*")).map((m) => m.content).join("\n");
+  return DOI_MIEN_SHIP.test(khach) && !/0[35789][0-9]{8}/.test(khach.replace(/[\s.\-]/g, "")); // đã gửi SĐT là đang đặt
+}
+setInterval(async () => {
+  const now = Date.now();
+  for (const [id, u] of Object.entries(state.users)) {
+    if (!canMienShip(id, u, now)) continue;
+    const text = LOI_MIEN_SHIP(u);
+    u.mienShipLuc = now;
+    u.nvNhan = [...(u.nvNhan || []), { luc: now, text }].slice(-5); // lượt sau bot đọc như lời nhân viên hứa: chốt miễn ship
+    u.history = [];
+    saveState();
+    try { await sendFb(id, text); console.log("[miễn ship sau 12h] khách", id); }
+    catch (e) { console.log("Lỗi nhắn miễn ship", id, e.message); }
+  }
+}, 5 * 60000);
 const chiCamOn = (s) => {
   const t = String(s).replace(/\[Khách gửi nhãn dán[^\]]*\]/g, "").trim();
   // chỉ dấu chấm/dấu hỏi = khách muốn hỏi giá, không tính là cảm ơn (07/12/2026)
@@ -804,7 +827,7 @@ async function reply(id, customerText, sendMot = sendFb) {
             return { type: "tool_result", tool_use_id: c.id, content: "Đã gửi video cho khách. Không gửi lại video này nữa." };
           }
           if (c.name === "tra_don") return { type: "tool_result", tool_use_id: c.id, content: JSON.stringify(kq[c.id]) };
-          const out = c.name === "luu_don" ? luuDon(u, c.input) : tinhTongDon(c.input);
+          const out = c.name === "luu_don" ? luuDon(u, c.input) : tinhTongDon(c.input, u.mienShipLuc > Date.now() - IDLE_RESET_MS);
           return { type: "tool_result", tool_use_id: c.id, content: JSON.stringify(out) };
         } catch (e) {
           return { type: "tool_result", tool_use_id: c.id, content: "Lỗi tính tiền: " + e.message, is_error: true };
