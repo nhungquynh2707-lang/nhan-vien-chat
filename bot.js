@@ -657,7 +657,7 @@ async function reply(id, customerText, sendMot = sendFb) {
     const thamSo = {
       model: MODEL,
       max_tokens: 4096, // 1024 làm cụt câu trả lời dài (phần suy nghĩ ăn hết), 28/11/2026
-      output_config: { effort: "medium" },
+      output_config: { effort: "low" }, // chủ shop 13/12/2026: low cho đỡ tốn token
       cache_control: { type: "ephemeral" },
       // SYSTEM giống nhau cho mọi khách: cache riêng 1 giờ để khách mới đọc lại từ cache (rẻ ~10 lần) thay vì trả đủ giá cả kịch bản
       system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral", ttl: "1h" } }, ...(u.ctx ? [{ type: "text", text: u.ctx }] : [])],
