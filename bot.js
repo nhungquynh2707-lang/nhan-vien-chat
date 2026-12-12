@@ -726,6 +726,14 @@ async function reply(id, customerText, sendMot = sendFb) {
         content: c === luu ? "KHÔNG lưu: số điện thoại " + luu.input?.sdt + " không đúng (số di động Việt Nam phải có 10 số, bắt đầu bằng 03, 05, 07, 08 hoặc 09). KHÔNG chốt đơn. Nhắn khách kiểm tra lại số, ví dụ \"Dạ số điện thoại " + luu.input?.sdt + " hình như bị thiếu hoặc sai số, anh/chị kiểm tra lại giúp em với ạ.\"" : "Bỏ qua." })) });
       continue;
     }
+    // Bot chuyển nhân viên chỉ vì khách gõ sai/thiếu số điện thoại rồi im (Nga 12/12/2026, khách gửi 9 số): hỏi lại khách thay vì chuyển
+    const chuyenVi = calls.find((c) => c.name === "chuyen_nhan_vien" && /(số điện thoại|sđt|sdt).*(sai|thiếu|thừa|chỉ có|không đúng|không hợp lệ|không lưu)/i.test(c.input?.ly_do || ""));
+    if (chuyenVi && step < 4) {
+      console.log("[chuyển vì sđt sai → hỏi lại khách] khách", id);
+      messages.push({ role: "user", content: calls.map((c) => ({ type: "tool_result", tool_use_id: c.id, is_error: true,
+        content: c === chuyenVi ? "KHÔNG chuyển nhân viên vì số điện thoại sai. Tự nhắn khách kiểm tra lại số, ví dụ \"Dạ số điện thoại hình như bị thiếu hoặc sai số, anh/chị kiểm tra lại giúp em với ạ.\" Khách gửi lại số đúng thì chốt đơn như bình thường." : "Bỏ qua." })) });
+      continue;
+    }
     // Chủ shop dặn 05/12/2026: ngừng bán trứng sâu. Chặn cứng, phòng khi mô hình vẫn chốt dù kịch bản đã cấm.
     if (luu && step < 4 && SHOP_FILE === "shop.txt" && /trứng\s*sâu|hũ\s*trứng|trứng\s*ruồi/i.test(luu.input?.noi_dung || "")) {
       console.log("[trứng sâu] chặn lưu đơn, khách", id);
