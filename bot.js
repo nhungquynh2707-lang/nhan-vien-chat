@@ -473,9 +473,10 @@ async function kiemPancake() {
 
 // ---------- Gọi Claude ----------
 // Câu chốt chủ page viết 06/12/2026 (trước là "Dạ! Để Nga chuẩn bị gửi hàng luôn ạ, Nga cảm ơn nhiều ạ.")
-const CHOT_TEXT = "Dạ! Để em chuẩn bị gửi hàng luôn ạ.\nCảm ơn và chúc anh chị cô chú thật nhiều sức khỏe";
+// Chủ page 12/12/2026: câu chốt theo cách xưng hô, cháu → cô chú, em/Nga → anh chị
+const cauChot = (u) => { const { xung } = xungHo(u); return `Dạ! Để ${xung} chuẩn bị gửi hàng luôn ạ.\nCảm ơn và chúc ${xung === "cháu" ? "cô chú" : "anh chị"} thật nhiều sức khỏe`; };
 // Nhận ra câu chốt, cả câu cũ còn trong lịch sử chat
-const laChot = (s) => /Để (Nga|em) chuẩn bị gửi hàng/.test(s);
+const laChot = (s) => /Để (Nga|em|cháu) chuẩn bị gửi hàng/.test(s);
 const HANDOFF_TEXT = process.env.HANDOFF_TEXT || "Dạ anh/chị đợi em một chút, em chuyển nhân viên hỗ trợ mình ngay ạ.";
 // HANDOFF_SILENT=1: chuyển nhân viên mà không nhắn gì cho khách
 const baoChuyen = () => undefined; // page Nga: chuyển người thật thì bot im, không nhắn "chuyển nhân viên" (page không có nhân viên)
@@ -764,7 +765,7 @@ async function reply(id, customerText, sendMot = sendFb) {
     }
     if (luu ||(!calls.length && laChot(text))) {
       if (luu) try { luuDon(u, luu.input); } catch (e) { console.error("Lỗi lưu đơn:", e.message); }
-      const chotText = (CHOT_TU_VIET && luu?.input?.loi_chot?.trim()) || CHOT_TEXT;
+      const chotText = (CHOT_TU_VIET && luu?.input?.loi_chot?.trim()) || cauChot(u);
       daGanNhan = true; // gắn nhãn + phiếu (có luu_don) ở cuối nhánh này
       // Khách cũ chốt bằng SĐT/địa chỉ đơn trước: đọc lại cho khách kiểm (chủ shop dặn 04/12/2026)
       if (luu?.input?.khach_cu) await send(id, `dạ Nga gửi ${luu.input.noi_dung} về:\nSĐT: ${luu.input.sdt}\nĐịa chỉ: ${luu.input.dia_chi}`);
