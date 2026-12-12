@@ -565,7 +565,7 @@ function canNhac(id, u, now) {
   if (!NHAC[so]) return -1;
   const han = hanNhac(u, so);
   if (now < han || now - han > 3600e3) return -1; // quá hạn 1 tiếng (bot tắt lâu) thì bỏ
-  if ((u.chotLuc || 0) > now - IDLE_RESET_MS || u.coDon || u.khach || CO_DON.test(u.ctx || "") || (u.pausedUntil || 0) > now) return -1;
+  if ((u.chotLuc || 0) > now - IDLE_RESET_MS || daMua(u) || u.khach || CO_DON.test(u.ctx || "") || (u.pausedUntil || 0) > now) return -1;
   // Khách đã gửi SĐT là đang đặt hàng, không nhắc "ủng hộ giúp Nga 1 đơn" nữa (07/12/2026)
   if (u.history?.some((m) => m.role === "user" && typeof m.content === "string" && /0[35789][0-9]{8}/.test(m.content.replace(/[\s.\-]/g, "")))) return -1;
   return u.history?.length && /^[0-9]+$/.test(id) ? so : -1;
@@ -588,13 +588,15 @@ setInterval(async () => {
 }, 60000);
 
 // Tin khách chỉ là cảm ơn/ok/like/nhãn dán (được phép không trả lời). Có số (SĐT), ảnh, câu dài hay chữ khác → phải trả lời
+const DA_MUA = /(đã|mới|vừa) nhận (được )?hàng|nhận (được )?hàng rồi|(đã|từng) mua|mua (mấy lần |\d+ lần )?rồi/i;
+const daMua = (u) => u.coDon || (u.history || []).some((m) => m.role === "user" && typeof m.content === "string" && DA_MUA.test(m.content));
 // Khách đòi miễn ship mà im 12 tiếng chưa mua: nhắn 1 lần cho miễn ship (chủ shop 11/12/2026)
 const DOI_MIEN_SHIP = /mi[eễ]n( ph[ií])? ?ship|fr[e]+ ?ship|bao ship|ship free|kh[oô]ng (m[aấ]t|t[ií]nh) (ph[ií] |ti[eề]n )?ship|b[oỏ] (ph[ií] |ti[eề]n )?ship/i;
 const LOI_MIEN_SHIP = (u) => { const { xung, goi } = xungHo(u); return `Dạ ${xung} miễn ship cho ${goi} rồi nha, ${goi} cần thì nhắn ${xung} lên đơn ạ`; };
 function canMienShip(id, u, now) {
   const im = now - (u.lastActive || 0);
   if (im < 12 * 3600e3 || im > 23 * 3600e3) return false; // Messenger chỉ cho nhắn trong 24h; chủ page 12/12/2026 cho nhắn cả đêm
-  if (u.mienShipLuc > now - IDLE_RESET_MS || (u.chotLuc || 0) > now - IDLE_RESET_MS || (u.pausedUntil || 0) > now || !/^[0-9]+$/.test(id)) return false;
+  if (daMua(u) || u.mienShipLuc > now - IDLE_RESET_MS || (u.chotLuc || 0) > now - IDLE_RESET_MS || (u.pausedUntil || 0) > now || !/^[0-9]+$/.test(id)) return false;
   const khach = (u.history || []).filter((m) => m.role === "user" && typeof m.content === "string" && !m.content.trim().startsWith("*")).map((m) => m.content).join("\n");
   return DOI_MIEN_SHIP.test(khach) && !/0[35789][0-9]{8}/.test(khach.replace(/[\s.\-]/g, "")); // đã gửi SĐT là đang đặt
 }
@@ -632,6 +634,8 @@ async function reply(id, customerText, sendMot = sendFb) {
   const u = user(id);
   if (Date.now() - u.lastActive > IDLE_RESET_MS) { u.history = []; u.nhacSo = 0; }
   u.lastActive = Date.now();
+  // Khách tự nói đã nhận hàng / đã mua (chủ page 12/12/2026, khách Nguyễn Hương "E đã nhận hàng"): khách đã mua, không nhắc, không gửi miễn ship
+  if (typeof customerText === "string" && DA_MUA.test(customerText)) u.coDon = true;
   const messages = u.history;
   // Chụp thông tin khách quen lúc mở cuộc chat: system không được đổi giữa chừng (Claude báo lỗi chữ ký thinking)
   if (!messages.length) {
