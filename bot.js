@@ -978,7 +978,12 @@ app.post("/webhook", (req, res) => {
   res.sendStatus(200);
   if (req.body.object !== "page") return;
 
+  // Một app Meta chỉ có một địa chỉ webhook: sự kiện của page khác (CHUYEN_WEBHOOK="<id page> <url>") chuyển nguyên văn sang service của page đó
+  const [chuyenTrang, chuyenUrl] = (process.env.CHUYEN_WEBHOOK || "").split(" ");
+  if (chuyenUrl && (req.body.entry ?? []).some((e) => e.id === chuyenTrang))
+    fetch(chuyenUrl, { method: "POST", headers: { "content-type": "application/json", "x-hub-signature-256": sig }, body: req.rawBody }).catch((e) => console.error("[chuyển webhook] lỗi:", e.message));
   for (const entry of req.body.entry ?? []) {
+    if (process.env.TRANG_ID && entry.id !== process.env.TRANG_ID) continue; // mỗi service chỉ trả lời page của mình
     trangId ??= entry.id;
     // Ghi lại loại sự kiện để dò lỗi (không ghi nội dung tin)
     console.log("[webhook] trang", entry.id, "messaging:", (entry.messaging ?? []).length, "standby:", (entry.standby ?? []).length, "changes:", (entry.changes ?? []).length);
