@@ -551,7 +551,7 @@ function xungHo(u) {
 // [số phút khách im lặng, câu nhắc, ảnh gửi kèm]; mỗi câu gửi một lần trong cả cuộc chat. Câu sau 1 tiếng + ảnh: chủ page gửi 06/12 và 10/12/2026
 const NHAC = [
   [30, ({ xung, goi }) => `dạ ${goi} ủng hộ giúp ${xung} 1 đơn hàng nhé, ${xung} biết ơn ${goi} nhiều lắm ạ`],
-  [60, ({ xung, goi }) => `Với ${goi} thì mấy chục ngàn không nhiều, nhưng với ${xung} mỗi đơn hàng của ${goi} đều là nguồn sống của cả gia đình ${xung}. Giá thì nhỏ nhưng tấm lòng của ${goi} đối với ${xung} vô cùng trân quý`, "nga-1kg.jpg"],
+  [60, ({ xung, goi }) => `Với ${goi} thì mấy chục ngàn không nhiều, nhưng với ${xung} mỗi đơn hàng của ${goi} đều là nguồn sống của cả gia đình ${xung}. Giá thì nhỏ nhưng tấm lòng của ${goi} đối với ${xung} vô cùng trân quý`, "nga-1kg-2.jpg"],
 ];
 // Trả về số thứ tự câu nhắc cần gửi, hoặc -1
 function hanNhac(u, so) {
