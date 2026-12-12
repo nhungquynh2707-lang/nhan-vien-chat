@@ -1273,6 +1273,53 @@ app.get("/lai-lo.csv", (req, res) => {
   res.type("text/csv").send(laiLoCsv);
 });
 
+// Dashboard lãi lỗ (chủ shop 13/12/2026): /lai-lo?key=<BAO_CAO_KEY>, gộp bảng của bot này với các bot trong LL_THEM
+// LL_THEM = "Tên|https://<miền>/lai-lo.csv" cách nhau dấu phẩy (cùng BAO_CAO_KEY). Mặc định thêm Huyền Châu.
+const bangLaiLo = (csv) => docCsv(csv).filter((r) => /^\d{2}\/\d{2}\/\d{4}$/.test(r[0]))
+  .map((r) => ({ ngay: r[0], don: +r[1], sl: +String(r[2]).replace(",", "."), cod: +r[3], von: +r[4], ship: +r[5], qc: +r[6] || 0, hoan: +r[7], lai: +r[8] }));
+app.get("/lai-lo", async (req, res) => {
+  const key = process.env.BAO_CAO_KEY;
+  if (!key || req.query.key !== key) return res.sendStatus(403);
+  const them = (process.env.LL_THEM ?? "Huyền Châu|https://nhan-vien-chat-copy-production.up.railway.app/lai-lo.csv").split(",").filter(Boolean);
+  const shops = [{ ten: "Sâu sấy (BBF + 2 page Nga)", donVi: "kg", rows: bangLaiLo(laiLoCsv) }];
+  for (const t of them) {
+    const [ten, url] = t.split("|");
+    try { shops.push({ ten, donVi: "hộp", rows: bangLaiLo(await fetch(`${url}?key=${key}`).then((r) => r.text())) }); }
+    catch (e) { shops.push({ ten, donVi: "", rows: [], loi: e.message }); }
+  }
+  const chot = laiLoCsv.match(/đến hết ngày ([\d/]+)/)?.[1] || "?";
+  res.type("html").send(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lãi lỗ</title>
+<style>body{font-family:system-ui,Arial;margin:0;padding:16px;background:#f6f7f9;color:#1f2328}h1{font-size:20px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 10px}.sub{color:#666;font-size:13px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.tile{background:#fff;border-radius:10px;padding:12px;box-shadow:0 1px 2px #0001}.tile b{display:block;font-size:20px;margin-top:4px}.am{color:#c62828}.duong{color:#2e7d32}
+.card{background:#fff;border-radius:10px;padding:12px;margin-top:10px;box-shadow:0 1px 2px #0001}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:5px 8px;text-align:right;border-bottom:1px solid #eee}td:first-child,th:first-child{text-align:left}
+select{font-size:15px;padding:4px}</style></head><body>
+<h1>Lãi lỗ theo ngày</h1><div class="sub">Số liệu đến hết ngày ${chot}, bot cập nhật mỗi ngày lúc 7h sáng. Lãi = COD − tiền hàng − ship − quảng cáo − dự phòng hoàn.</div>
+<p>Tháng: <select id="thang"></select></p><div id="noi"></div>
+<script>
+const SHOPS=${JSON.stringify(shops).replace(/</g, "\\u003c")};
+const tien=n=>Math.round(n).toLocaleString("vi-VN")+"đ", trieu=n=>(n/1e6).toLocaleString("vi-VN",{maximumFractionDigits:1})+" tr";
+const thangs=[...new Set(SHOPS.flatMap(s=>s.rows.map(r=>r.ngay.slice(3))))].sort((a,b)=>b.slice(3)+b.slice(0,2)>a.slice(3)+a.slice(0,2)?1:-1);
+const sel=document.getElementById("thang"); sel.innerHTML=thangs.map(t=>"<option>"+t+"</option>").join(""); sel.onchange=ve;
+// Cột lãi mỗi ngày (xanh lãi, đỏ lỗ), vẽ SVG tại chỗ: không cần thư viện ngoài
+function cot(rows){ const W=Math.max(rows.length*38,300),H=180,m=Math.max(...rows.map(r=>Math.abs(r.lai)),1),neg=rows.some(r=>r.lai<0),y0=neg?H/2:H-20,k=(neg?H/2-20:H-40)/m;
+ return "<div style='overflow-x:auto'><svg width="+W+" height="+H+" font-size=10 font-family=Arial><line x1=0 x2="+W+" y1="+y0+" y2="+y0+" stroke=#ccc />"+rows.map((r,i)=>{const h=Math.abs(r.lai)*k,x=i*38+6,y=r.lai<0?y0:y0-h;
+  return "<rect x="+x+" y="+y+" width=26 height="+Math.max(h,1)+" fill="+(r.lai<0?"#e57373":"#66bb6a")+"><title>"+r.ngay+": lãi "+tien(r.lai)+", "+r.don+" đơn</title></rect><text x="+(x+13)+" y="+(r.lai<0?y+h+11:y-3)+" text-anchor=middle>"+(r.lai/1e6).toFixed(1)+"</text><text x="+(x+13)+" y="+(H-4)+" text-anchor=middle fill=#888>"+r.ngay.slice(0,2)+"</text>"}).join("")+"</svg></div><div class=sub>Lãi mỗi ngày (triệu đồng), số dưới là ngày</div>"; }
+function ve(){ const noi=document.getElementById("noi"); noi.innerHTML="";
+ const tatCa={don:0,cod:0,lai:0,qc:0};
+ SHOPS.forEach((s,i)=>{ const rows=s.rows.filter(r=>r.ngay.slice(3)===sel.value).sort((a,b)=>a.ngay.slice(0,2)-b.ngay.slice(0,2));
+  const t=k=>rows.reduce((x,r)=>x+r[k],0); ["don","cod","lai","qc"].forEach(k=>tatCa[k]+=t(k));
+  const d=document.createElement("div"); noi.append(d);
+  if(s.loi||!rows.length){ d.innerHTML="<h2>"+s.ten+"</h2><div class=sub>"+(s.loi?"Lỗi: "+s.loi:"Không có số liệu tháng này")+"</div>"; return; }
+  d.innerHTML="<h2>"+s.ten+"</h2><div class=tiles>"+[["Đơn",t("don").toLocaleString("vi-VN")],[s.donVi==="kg"?"Kg":"Hộp",t("sl").toLocaleString("vi-VN")],["COD",trieu(t("cod"))],["Quảng cáo",trieu(t("qc"))],["Lãi",trieu(t("lai")),t("lai")<0?"am":"duong"],["Lãi / đơn",tien(t("lai")/t("don")),t("lai")<0?"am":"duong"]].map(x=>"<div class=tile>"+x[0]+"<b class='"+(x[2]||"")+"'>"+x[1]+"</b></div>").join("")+"</div>"
+   +"<div class=card>"+cot(rows)+"</div><div class=card style='overflow-x:auto'><table><tr><th>Ngày</th><th>Đơn</th><th>"+(s.donVi==="kg"?"Kg":"Hộp")+"</th><th>COD</th><th>Tiền hàng</th><th>Ship</th><th>QC</th><th>Hoàn</th><th>Lãi</th></tr>"
+   +rows.slice().reverse().map(r=>"<tr><td>"+r.ngay.slice(0,5)+"</td><td>"+r.don+"</td><td>"+r.sl.toLocaleString("vi-VN")+"</td><td>"+tien(r.cod)+"</td><td>"+tien(r.von)+"</td><td>"+tien(r.ship)+"</td><td>"+tien(r.qc)+"</td><td>"+tien(r.hoan)+"</td><td class='"+(r.lai<0?"am":"duong")+"'>"+tien(r.lai)+"</td></tr>").join("")+"</table></div>";
+ });
+ noi.insertAdjacentHTML("afterbegin","<div class=tiles>"+[["Tổng đơn",tatCa.don.toLocaleString("vi-VN")],["Tổng COD",trieu(tatCa.cod)],["Tổng quảng cáo",trieu(tatCa.qc)],["Tổng lãi",trieu(tatCa.lai),tatCa.lai<0?"am":"duong"]].map(x=>"<div class=tile>"+x[0]+"<b class='"+(x[2]||"")+"'>"+x[1]+"</b></div>").join("")+"</div>");
+}
+ve();
+</script></body></html>`);
+});
+
 // ---------- Tự học: mỗi tuần Claude đọc các ca nhân viên trả lời thay bot, viết lại danh sách bài học (tự áp dụng) ----------
 // /bai-hoc?key=<VERIFY_TOKEN> xem bài học; &chay=1 học ngay; &xoa=1 xóa hết bài học. Biến TU_HOC=0 để tắt.
 const TU_HOC = process.env.TU_HOC !== "0";
