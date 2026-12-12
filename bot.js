@@ -1227,7 +1227,8 @@ ${SYSTEM}`,
   console.log("[tự học]", hocNv, "|", res.usage?.input_tokens, "token vào,", res.usage?.output_tokens, "token ra");
 }
 const chayHoc = () => { if (!hocNv.startsWith("đang")) hocTuNhanVien().catch((e) => { hocNv = "lỗi: " + e.message; console.error("[tự học] lỗi:", e.message); }); };
-if (TU_HOC) setInterval(() => Date.now() - (state.hocThuLuc || 0) > 7 * 864e5 && chayHoc(), 3600e3);
+// Chủ shop 12/12/2026: học một lần cuối (khi bot khởi động lại sau bản này) rồi thôi tự học hằng tuần cho đỡ tốn; bài học đã có vẫn dùng
+if (TU_HOC && (state.hocThuLuc || 0) < Date.parse("2026-12-12T16:00:00Z")) setTimeout(chayHoc, 60e3);
 app.get("/bai-hoc", (req, res) => {
   if (!okKey(req.query.key)) return res.sendStatus(403);
   if (req.query.xoa) { state.baiHoc = ""; saveState(); }
