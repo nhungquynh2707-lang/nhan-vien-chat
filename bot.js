@@ -769,7 +769,7 @@ async function reply(id, customerText, sendMot = sendFb) {
       // Khách cũ chốt bằng SĐT/địa chỉ đơn trước: đọc lại cho khách kiểm (chủ shop dặn 04/12/2026)
       if (luu?.input?.khach_cu) await send(id, `dạ Nga gửi ${luu.input.noi_dung} về:\nSĐT: ${luu.input.sdt}\nĐịa chỉ: ${luu.input.dia_chi}`);
       // Chủ page dặn 06/12/2026: khách đặt luôn mà bot chưa báo giá lần nào thì báo tổng tiền trước câu chốt
-      else if (luu && !daBaoGia(messages)) await send(id, `dạ đơn hàng ${luu.input.noi_dung} ạ`);
+      else if (luu && !daBaoGia(messages)) await send(id, `dạ ${xungHo(u).goi} lấy ${luu.input.noi_dung.replace(/(\d+)\.000\s*đ/g, "$1 ngàn")} ạ`); // chủ page 12/12/2026: bỏ chữ "đơn hàng", nghe như công ty
       await send(id, chotText);
       // Ghi kết quả công cụ + câu chốt vào lịch sử: tránh lỗi 400 ở tin sau và để bot biết đơn đã lưu, không lưu lại
       if (calls.length) {
