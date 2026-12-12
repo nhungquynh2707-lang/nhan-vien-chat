@@ -1294,29 +1294,33 @@ app.get("/lai-lo", async (req, res) => {
 .card{background:#fff;border-radius:10px;padding:12px;margin-top:10px;box-shadow:0 1px 2px #0001}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:5px 8px;text-align:right;border-bottom:1px solid #eee}td:first-child,th:first-child{text-align:left}
 select{font-size:15px;padding:4px}</style></head><body>
 <h1>Lãi lỗ theo ngày</h1><div class="sub">Số liệu đến hết ngày ${chot}, bot cập nhật mỗi ngày lúc 7h sáng. Lãi = COD − tiền hàng − ship − quảng cáo − dự phòng hoàn.</div>
-<p>Tháng: <select id="thang"></select></p><div id="noi"></div>
+<p>Tháng: <select id="thang"></select> Ngày: <select id="ngay"></select></p><div id="noi"></div>
 <script>
 const SHOPS=${JSON.stringify(shops).replace(/</g, "\\u003c")};
 const tien=n=>Math.round(n).toLocaleString("vi-VN")+"đ", trieu=n=>(n/1e6).toLocaleString("vi-VN",{maximumFractionDigits:1})+" tr";
 const thangs=[...new Set(SHOPS.flatMap(s=>s.rows.map(r=>r.ngay.slice(3))))].sort((a,b)=>b.slice(3)+b.slice(0,2)>a.slice(3)+a.slice(0,2)?1:-1);
-const sel=document.getElementById("thang"); sel.innerHTML=thangs.map(t=>"<option>"+t+"</option>").join(""); sel.onchange=ve;
+const sel=document.getElementById("thang"); sel.innerHTML=thangs.map(t=>"<option>"+t+"</option>").join("");
+const selN=document.getElementById("ngay"); selN.onchange=ve;
+// Chủ shop 13/12/2026: chọn 1 ngày để xem riêng ngày đó
+function doiThang(){ const ns=[...new Set(SHOPS.flatMap(s=>s.rows.map(r=>r.ngay)).filter(n=>n.slice(3)===sel.value))].sort().reverse(); selN.innerHTML="<option value=''>Cả tháng</option>"+ns.map(n=>"<option>"+n.slice(0,5)+"</option>").join(""); ve(); }
+sel.onchange=doiThang;
 // Cột lãi mỗi ngày (xanh lãi, đỏ lỗ), vẽ SVG tại chỗ: không cần thư viện ngoài
 function cot(rows){ const W=Math.max(rows.length*38,300),H=180,m=Math.max(...rows.map(r=>Math.abs(r.lai)),1),neg=rows.some(r=>r.lai<0),y0=neg?H/2:H-20,k=(neg?H/2-20:H-40)/m;
  return "<div style='overflow-x:auto'><svg width="+W+" height="+H+" font-size=10 font-family=Arial><line x1=0 x2="+W+" y1="+y0+" y2="+y0+" stroke=#ccc />"+rows.map((r,i)=>{const h=Math.abs(r.lai)*k,x=i*38+6,y=r.lai<0?y0:y0-h;
   return "<rect x="+x+" y="+y+" width=26 height="+Math.max(h,1)+" fill="+(r.lai<0?"#e57373":"#66bb6a")+"><title>"+r.ngay+": lãi "+tien(r.lai)+", "+r.don+" đơn</title></rect><text x="+(x+13)+" y="+(r.lai<0?y+h+11:y-3)+" text-anchor=middle>"+(r.lai/1e6).toFixed(1)+"</text><text x="+(x+13)+" y="+(H-4)+" text-anchor=middle fill=#888>"+r.ngay.slice(0,2)+"</text>"}).join("")+"</svg></div><div class=sub>Lãi mỗi ngày (triệu đồng), số dưới là ngày</div>"; }
 function ve(){ const noi=document.getElementById("noi"); noi.innerHTML="";
  const tatCa={don:0,cod:0,lai:0,qc:0};
- SHOPS.forEach((s,i)=>{ const rows=s.rows.filter(r=>r.ngay.slice(3)===sel.value).sort((a,b)=>a.ngay.slice(0,2)-b.ngay.slice(0,2));
+ SHOPS.forEach((s,i)=>{ const rows=s.rows.filter(r=>r.ngay.slice(3)===sel.value&&(!selN.value||r.ngay.startsWith(selN.value))).sort((a,b)=>a.ngay.slice(0,2)-b.ngay.slice(0,2));
   const t=k=>rows.reduce((x,r)=>x+r[k],0); ["don","cod","lai","qc"].forEach(k=>tatCa[k]+=t(k));
   const d=document.createElement("div"); noi.append(d);
-  if(s.loi||!rows.length){ d.innerHTML="<h2>"+s.ten+"</h2><div class=sub>"+(s.loi?"Lỗi: "+s.loi:"Không có số liệu tháng này")+"</div>"; return; }
+  if(s.loi||!rows.length){ d.innerHTML="<h2>"+s.ten+"</h2><div class=sub>"+(s.loi?"Lỗi: "+s.loi:(selN.value?"Không gửi đơn ngày này":"Không có số liệu tháng này"))+"</div>"; return; }
   d.innerHTML="<h2>"+s.ten+"</h2><div class=tiles>"+[["Đơn",t("don").toLocaleString("vi-VN")],[s.donVi==="kg"?"Kg":"Hộp",t("sl").toLocaleString("vi-VN")],["COD",trieu(t("cod"))],["Quảng cáo",trieu(t("qc"))],["Lãi",trieu(t("lai")),t("lai")<0?"am":"duong"],["Lãi / đơn",tien(t("lai")/t("don")),t("lai")<0?"am":"duong"]].map(x=>"<div class=tile>"+x[0]+"<b class='"+(x[2]||"")+"'>"+x[1]+"</b></div>").join("")+"</div>"
    +"<div class=card>"+cot(rows)+"</div><div class=card style='overflow-x:auto'><table><tr><th>Ngày</th><th>Đơn</th><th>"+(s.donVi==="kg"?"Kg":"Hộp")+"</th><th>COD</th><th>Tiền hàng</th><th>Ship</th><th>QC</th><th>Hoàn</th><th>Lãi</th></tr>"
    +rows.slice().reverse().map(r=>"<tr><td>"+r.ngay.slice(0,5)+"</td><td>"+r.don+"</td><td>"+r.sl.toLocaleString("vi-VN")+"</td><td>"+tien(r.cod)+"</td><td>"+tien(r.von)+"</td><td>"+tien(r.ship)+"</td><td>"+tien(r.qc)+"</td><td>"+tien(r.hoan)+"</td><td class='"+(r.lai<0?"am":"duong")+"'>"+tien(r.lai)+"</td></tr>").join("")+"</table></div>";
  });
  noi.insertAdjacentHTML("afterbegin","<div class=tiles>"+[["Tổng đơn",tatCa.don.toLocaleString("vi-VN")],["Tổng COD",trieu(tatCa.cod)],["Tổng quảng cáo",trieu(tatCa.qc)],["Tổng lãi",trieu(tatCa.lai),tatCa.lai<0?"am":"duong"]].map(x=>"<div class=tile>"+x[0]+"<b class='"+(x[2]||"")+"'>"+x[1]+"</b></div>").join("")+"</div>");
 }
-ve();
+doiThang();
 </script></body></html>`);
 });
 
