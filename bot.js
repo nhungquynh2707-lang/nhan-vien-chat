@@ -592,8 +592,8 @@ setInterval(async () => {
 const DOI_MIEN_SHIP = /mi[eễ]n( ph[ií])? ?ship|fr[e]+ ?ship|bao ship|ship free|kh[oô]ng (m[aấ]t|t[ií]nh) (ph[ií] |ti[eề]n )?ship|b[oỏ] (ph[ií] |ti[eề]n )?ship/i;
 const LOI_MIEN_SHIP = (u) => { const { xung, goi } = xungHo(u); return `Dạ ${xung} miễn ship cho ${goi} rồi nha, ${goi} cần thì nhắn ${xung} lên đơn ạ`; };
 function canMienShip(id, u, now) {
-  const im = now - (u.lastActive || 0), gio = new Date(now + 7 * 3600e3).getUTCHours();
-  if (im < 12 * 3600e3 || im > 23 * 3600e3 || gio < 7 || gio >= 22) return false; // Messenger chỉ cho nhắn trong 24h; không nhắn đêm
+  const im = now - (u.lastActive || 0);
+  if (im < 12 * 3600e3 || im > 23 * 3600e3) return false; // Messenger chỉ cho nhắn trong 24h; chủ page 12/12/2026 cho nhắn cả đêm
   if (u.mienShipLuc > now - IDLE_RESET_MS || (u.chotLuc || 0) > now - IDLE_RESET_MS || (u.pausedUntil || 0) > now || !/^[0-9]+$/.test(id)) return false;
   const khach = (u.history || []).filter((m) => m.role === "user" && typeof m.content === "string" && !m.content.trim().startsWith("*")).map((m) => m.content).join("\n");
   return DOI_MIEN_SHIP.test(khach) && !/0[35789][0-9]{8}/.test(khach.replace(/[\s.\-]/g, "")); // đã gửi SĐT là đang đặt
