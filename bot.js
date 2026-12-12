@@ -1272,8 +1272,8 @@ async function hocTuNhanVien() {
   const ten = { khach: "Khách", bot: "Bot", nv: "Nhân viên" };
   const vanBan = ca.map((c, i) => `--- Ca ${i + 1} ---\n` + c.gan.map((m) => `${ten[m.ai]}: ${m.text}`).join("\n") + `\nNHÂN VIÊN TRẢ LỜI THAY BOT: ${c.nv}`).join("\n\n");
   const res = await client.beta.messages.stream({
-    model: process.env.HOC_MODEL || "claude-opus-5-5",
-    max_tokens: 16000,
+    model: process.env.HOC_MODEL || "claude-fable-5-2", // chủ shop 12/12/2026: lần học cuối dùng Fable
+    max_tokens: 32000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
     system: `Bạn giúp bot trả lời tin nhắn Messenger của shop trả lời giỏi hơn bằng cách học từ nhân viên thật. Mỗi "ca" là lúc nhân viên shop nhảy vào trả lời khách thay bot, kèm vài tin ngay trước đó.
