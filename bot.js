@@ -554,21 +554,17 @@ const NHAC = [
   [60, ({ xung, goi }) => `Với ${goi} thì mấy chục ngàn không nhiều, nhưng với ${xung} mỗi đơn hàng của ${goi} đều là nguồn sống của cả gia đình ${xung}. Giá thì nhỏ nhưng tấm lòng của ${goi} đối với ${xung} vô cùng trân quý`, "nga-1kg.jpg"],
 ];
 // Trả về số thứ tự câu nhắc cần gửi, hoặc -1
-// Không nhắn khách từ 23h đến 5h sáng giờ Việt Nam: câu nhắc đến hạn trong giờ đó thì dời sang 5h sáng hôm sau (chủ page dặn 10/12/2026)
-const VN = 7 * 3600e3, NGAY = 864e5;
-const laDem = (t) => { const h = Math.floor(((t + VN) % NGAY) / 3600e3); return h >= 23 || h < 5; };
-const den5hSang = (t) => Math.floor((t + VN - 5 * 3600e3) / NGAY) * NGAY + 5 * 3600e3 - VN + NGAY;
 function hanNhac(u, so) {
   let han = (u.lastActive || 0) + NHAC[so][0] * 60000;
   if (so && u.nhacLuc) han = Math.max(han, u.nhacLuc + 30 * 60000); // câu sau cách câu trước ít nhất 30 phút
-  return laDem(han) ? den5hSang(han) : han;
+  return han; // chủ page 12/12/2026: bỏ luật không nhắn 23h–5h
 }
 function canNhac(id, u, now) {
   // Mỗi câu nhắc chỉ gửi 1 lần trong cả cuộc chat (chủ page báo nhắn lặp 06/12/2026); nhacSo về 0 khi cuộc chat mới (24h)
   const so = u.nhacSo ?? (u.nhacLuc ? 1 : 0);
   if (!NHAC[so]) return -1;
   const han = hanNhac(u, so);
-  if (now < han || now - han > 3600e3 || laDem(now)) return -1; // quá hạn 1 tiếng (bot tắt lâu) thì bỏ
+  if (now < han || now - han > 3600e3) return -1; // quá hạn 1 tiếng (bot tắt lâu) thì bỏ
   if ((u.chotLuc || 0) > now - IDLE_RESET_MS || u.coDon || u.khach || CO_DON.test(u.ctx || "") || (u.pausedUntil || 0) > now) return -1;
   // Khách đã gửi SĐT là đang đặt hàng, không nhắc "ủng hộ giúp Nga 1 đơn" nữa (07/12/2026)
   if (u.history?.some((m) => m.role === "user" && typeof m.content === "string" && /0[35789][0-9]{8}/.test(m.content.replace(/[\s.\-]/g, "")))) return -1;
