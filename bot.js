@@ -593,6 +593,8 @@ async function reply(id, customerText, sendMot = sendFb) {
       const chotText = (CHOT_TU_VIET && luu?.input?.loi_chot?.trim()) || CHOT_TEXT;
       daGanNhan = true; // gắn nhãn + phiếu (có luu_don) ở cuối nhánh này
       await send(id, chotText);
+      // Ảnh gọi cùng lượt chốt (ví dụ spa gửi ảnh tòa nhà sau tin xác nhận lịch hẹn)
+      for (const c of calls) if (c.name === "gui_anh") for (const f of ANH[c.input.loai] ?? []) await send(id, { image: `${BASE_URL}/anh/${f}` });
       // Ghi kết quả công cụ + câu chốt vào lịch sử: tránh lỗi 400 ở tin sau và để bot biết đơn đã lưu, không lưu lại
       if (calls.length) {
         messages.push({ role: "user", content: calls.map((c) => ({ type: "tool_result", tool_use_id: c.id, content: c === luu ? "Đã lưu đơn. Không gọi luu_don nữa trừ khi khách đổi thông tin." : "Bỏ qua." })) });
