@@ -524,7 +524,10 @@ async function reply(id, customerText, sendMot = sendFb) {
     const nvGia = nv.length && "NHÂN VIÊN SHOP ĐÃ NHẮN KHÁCH NÀY (ưu tiên hơn bảng giá): " + nv.map((m) => `"${m.text}"`).join(", ") + ". Giá, giảm giá, phí ship, quà tặng nhân viên đã hứa thì làm ĐÚNG như vậy (ví dụ nhân viên giảm còn 730k thì báo và chốt 730k, ghi 730k vào luu_don), KHÔNG báo lại giá cũ, KHÔNG nói không giảm được.";
     u.ctx = [TU_HOC && state.baiHoc && "BÀI HỌC TỪ NHÂN VIÊN SHOP (bot tự rút ra từ những lần nhân viên trả lời thay bot). Làm theo khi đúng tình huống. Giá, phí ship, khuyến mãi LUÔN theo kịch bản và cập nhật của chủ shop:\n" + state.baiHoc, capNhat, u.khach && khachQuen(u.khach), nvGia, ls].filter(Boolean).join("\n\n") || null;
   }
-  messages.push({ role: "user", content: await noiDungClaude(customerText) });
+  // Giờ thật đi kèm tin khách (không đặt trong system: đổi system giữa cuộc chat làm lỗi chữ ký thinking)
+  const gio = `[Bây giờ là ${new Date().toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}] `;
+  const nd = await noiDungClaude(customerText);
+  messages.push({ role: "user", content: typeof nd === "string" ? gio + nd : [{ type: "text", text: gio }, ...nd] });
 
   const cho = []; // video gọi khi chưa có chữ: đợi gửi sau câu trả lời
   for (let step = 0; step < 5; step++) {
