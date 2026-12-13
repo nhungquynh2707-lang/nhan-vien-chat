@@ -25,6 +25,7 @@ for (const [k, v] of Object.entries({ VERIFY_TOKEN, ANTHROPIC_API_KEY: process.e
 // Nhiều fanpage, một bot: thêm biến PAGE_ACCESS_TOKEN_2, _3... (mã Trang của từng page, cùng ứng dụng Meta).
 // Bot hỏi Facebook mỗi mã thuộc page nào; tin của page nào thì trả lời bằng mã page đó.
 const MA_TRANG = new Map(); // ID page -> mã Trang
+const DUOI_TRANG = new Map(); // ID page -> hậu tố biến ("" hoặc "_2"...): page _2 dùng PANCAKE_TOKEN_2
 const trangHienTai = new AsyncLocalStorage(); // ID page của tin đang xử lý (gắn ở webhook)
 let trangChinh = null; // page của PAGE_ACCESS_TOKEN: Pancake chỉ dùng cho page này
 const tok = (id) => MA_TRANG.get(trangHienTai.getStore() ?? state.users?.[id]?.trang) ?? PAGE_ACCESS_TOKEN;
@@ -35,7 +36,7 @@ const dangKyTrang = (p, ma, ten) => fetch(`${process.env.GRAPH_URL || "https://g
 for (const [ten, ma] of Object.entries(process.env)) {
   if (!/^PAGE_ACCESS_TOKEN(_\d+)?$/.test(ten) || !ma) continue;
   fetch(`${process.env.GRAPH_URL || "https://graph.facebook.com"}/${GRAPH_VERSION}/debug_token?input_token=${ma.trim()}&access_token=${ma.trim()}`).then((r) => r.json()).then((r) => ({ id: r.data?.profile_id, name: r.data?.application, error: r.error ?? (r.data?.is_valid === false ? { message: "mã hết hạn hoặc sai" } : null) }))
-    .then((p) => { if (!p.id) return console.warn("[nhiều page]", ten, "lỗi:", p.error?.message); MA_TRANG.set(p.id, ma.trim()); if (ten === "PAGE_ACCESS_TOKEN") trangChinh = p.id; console.log("[nhiều page]", ten, "→", p.name, p.id); if (ten !== "PAGE_ACCESS_TOKEN") return dangKyTrang(p, ma.trim(), ten); })
+    .then((p) => { if (!p.id) return console.warn("[nhiều page]", ten, "lỗi:", p.error?.message); MA_TRANG.set(p.id, ma.trim()); DUOI_TRANG.set(p.id, ten.slice("PAGE_ACCESS_TOKEN".length)); if (ten === "PAGE_ACCESS_TOKEN") trangChinh = p.id; console.log("[nhiều page]", ten, "→", p.name, p.id); if (ten !== "PAGE_ACCESS_TOKEN") return dangKyTrang(p, ma.trim(), ten); })
     .catch((e) => console.warn("[nhiều page]", ten, "lỗi:", e.message));
 }
 if (!PAGE_ACCESS_TOKEN || !APP_SECRET) console.warn("Chưa có PAGE_ACCESS_TOKEN / APP_SECRET: chưa nhận tin từ fanpage, chỉ dùng được trang /thu");
@@ -336,11 +337,17 @@ const ANH = ANH_SHOP ? Object.fromEntries(Object.entries(ANH_SHOP).map(([k, v]) 
 // PANCAKE_TOKEN = mã API của trang (Pancake → Cài đặt → Công cụ → Public API). Không đặt thì bỏ qua.
 const PK_API = process.env.PANCAKE_API_URL || "https://pages.fm/api/public_api/v1/pages"; // PANCAKE_API_URL chỉ dùng khi chạy thử
 let trangId = process.env.PANCAKE_PAGE_ID, nhanId;
+// Mã Pancake + ID page của tin đang xử lý: page phụ dùng PANCAKE_TOKEN_2, _3... (Pancake cấp mã riêng từng page)
+function pkTrang() {
+  if (!khacTrangChinh()) return { tk: process.env.PANCAKE_TOKEN, trang: trangId };
+  const t = trangHienTai.getStore(), duoi = DUOI_TRANG.get(t);
+  return { tk: duoi ? process.env["PANCAKE_TOKEN" + duoi] : null, trang: t };
+}
 // Phiếu đơn ghi vào ghi chú khách trên Pancake, để nhân viên lên đơn không phải đọc lại cả chat
 const PHIEU_CHO = [0, 5000, 15000];
 async function ghiPhieuPancake(psid, message) {
-  const tk = process.env.PANCAKE_TOKEN;
-  if (!tk || !trangId || khacTrangChinh() || !/^\d+$/.test(psid)) return;
+  const { tk, trang } = pkTrang();
+  if (!tk || !trang || !/^\d+$/.test(psid)) return;
   try {
     const q = "page_access_token=" + encodeURIComponent(tk);
     // Hội thoại vừa được bot trả lời nên nằm trong 60 hội thoại mới nhất, nhưng Pancake có thể
@@ -348,15 +355,15 @@ async function ghiPhieuPancake(psid, message) {
     let kh;
     for (const cho of PHIEU_CHO) {
       if (cho) await new Promise((r) => setTimeout(r, cho));
-      for (const loc of nhanId ? ["", `&tags=${nhanId}`] : [""]) {
-        const ds = await fetch(`${PK_API.replace("/v1/", "/v2/")}/${trangId}/conversations?fields=id,page_customer{id}${loc}&${q}`).then((x) => x.json());
-        kh = ds.conversations?.find((c) => c.id === `${trangId}_${psid}`)?.page_customer?.id;
+      for (const loc of nhanId && trang === trangId ? ["", `&tags=${nhanId}`] : [""]) {
+        const ds = await fetch(`${PK_API.replace("/v1/", "/v2/")}/${trang}/conversations?fields=id,page_customer{id}${loc}&${q}`).then((x) => x.json());
+        kh = ds.conversations?.find((c) => c.id === `${trang}_${psid}`)?.page_customer?.id;
         if (kh) break;
       }
       if (kh) break;
     }
     if (!kh) { pkDem.phieu_loi++; return console.error("[pancake] không tìm thấy khách để ghi phiếu", psid); }
-    const r = await fetch(`${PK_API}/${trangId}/page_customers/${kh}/notes?${q}`, {
+    const r = await fetch(`${PK_API}/${trang}/page_customers/${kh}/notes?${q}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message }),
@@ -376,17 +383,17 @@ function phieuDon(u, luu) {
     (k?.sdt ? ` (bot nhớ: SĐT ${k.sdt} | ${k.dia_chi} | đơn trước: ${k.don.at(-1)?.noi_dung || "?"})` : "");
 }
 async function ganNhanPancake(psid, tenNhan) {
-  const tk = process.env.PANCAKE_TOKEN;
-  if (!tk || !trangId || khacTrangChinh() || !/^[0-9]+$/.test(psid)) return;
+  const { tk, trang } = pkTrang();
+  if (!tk || !trang || !/^[0-9]+$/.test(psid)) return;
   const ten = (tenNhan || process.env.PANCAKE_TAG || "chưa lưu").trim().toLowerCase();
   try {
     const q = "page_access_token=" + encodeURIComponent(tk);
     // Tra mã nhãn theo tên MỖI LẦN: 07/12 người dùng đổi tên nhãn page Nga, bot nhớ mã cũ nên gắn nhầm "đã đặt đơn" thay "chưa lưu" tới khi khởi động lại → sót đơn 08/12
-    const rt = await fetch(`${PK_API}/${trangId}/tags?${q}`).then((x) => x.json());
+    const rt = await fetch(`${PK_API}/${trang}/tags?${q}`).then((x) => x.json());
     const ma = rt.tags?.find((t) => t.text?.trim().toLowerCase() === ten)?.id;
     if (ma == null) return console.error("[pancake] không thấy nhãn", ten, JSON.stringify(rt).slice(0, 200));
-    if (!tenNhan) nhanId = ma;
-    const r = await fetch(`${PK_API}/${trangId}/conversations/${trangId}_${psid}/tags?${q}`, {
+    if (!tenNhan && trang === trangId) nhanId = ma;
+    const r = await fetch(`${PK_API}/${trang}/conversations/${trang}_${psid}/tags?${q}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "add", tag_id: String(ma) }),
