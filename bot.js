@@ -33,12 +33,11 @@ const khacTrangChinh = () => { const t = trangHienTai.getStore(); return !!(t &&
 // Tự cho page gửi đủ 5 loại tin về bot (khỏi bấm "Thêm đăng ký" trên trang ứng dụng Meta)
 const dangKyTrang = (p, ma, ten) => fetch(`${process.env.GRAPH_URL || "https://graph.facebook.com"}/${GRAPH_VERSION}/${p.id}/subscribed_apps`, { method: "POST", body: new URLSearchParams({ subscribed_fields: "messages,messaging_postbacks,message_echoes,standby,messaging_handovers", access_token: ma }) })
   .then((r) => r.json()).then((r) => console.log("[nhiều page]", ten, "đăng ký nhận tin:", r.success ? "xong" : r.error?.message));
-for (const [ten, ma] of Object.entries(process.env)) {
-  if (!/^PAGE_ACCESS_TOKEN(_\d+)?$/.test(ten) || !ma) continue;
-  fetch(`${process.env.GRAPH_URL || "https://graph.facebook.com"}/${GRAPH_VERSION}/debug_token?input_token=${ma.trim()}&access_token=${ma.trim()}`).then((r) => r.json()).then((r) => ({ id: r.data?.profile_id, name: r.data?.application, error: r.error ?? (r.data?.is_valid === false ? { message: "mã hết hạn hoặc sai" } : null) }))
-    .then((p) => { if (!p.id) return console.warn("[nhiều page]", ten, "lỗi:", p.error?.message); MA_TRANG.set(p.id, ma.trim()); DUOI_TRANG.set(p.id, ten.slice("PAGE_ACCESS_TOKEN".length)); if (ten === "PAGE_ACCESS_TOKEN") trangChinh = p.id; console.log("[nhiều page]", ten, "→", p.name, p.id); if (ten !== "PAGE_ACCESS_TOKEN") return dangKyTrang(p, ma.trim(), ten); })
-    .catch((e) => console.warn("[nhiều page]", ten, "lỗi:", e.message));
-}
+// reply() chờ nạp xong mã: tin tới lúc vừa khởi động không bị gửi nhầm bằng mã page chính
+const daNapMa = Promise.all(Object.entries(process.env).filter(([ten, ma]) => /^PAGE_ACCESS_TOKEN(_\d+)?$/.test(ten) && ma).map(([ten, ma]) =>
+  fetch(`${process.env.GRAPH_URL || "https://graph.facebook.com"}/${GRAPH_VERSION}/debug_token?input_token=${ma.trim()}&access_token=${ma.trim()}`, { signal: AbortSignal.timeout(10000) }).then((r) => r.json()).then((r) => ({ id: r.data?.profile_id, name: r.data?.application, error: r.error ?? (r.data?.is_valid === false ? { message: "mã hết hạn hoặc sai" } : null) }))
+    .then((p) => { if (!p.id) return console.warn("[nhiều page]", ten, "lỗi:", p.error?.message); MA_TRANG.set(p.id, ma.trim()); DUOI_TRANG.set(p.id, ten.slice("PAGE_ACCESS_TOKEN".length)); if (ten === "PAGE_ACCESS_TOKEN") { trangChinh = p.id; trangId ??= p.id; } console.log("[nhiều page]", ten, "→", p.name, p.id); if (ten !== "PAGE_ACCESS_TOKEN") return dangKyTrang(p, ma.trim(), ten); })
+    .catch((e) => console.warn("[nhiều page]", ten, "lỗi:", e.message))));
 if (!PAGE_ACCESS_TOKEN || !APP_SECRET) console.warn("Chưa có PAGE_ACCESS_TOKEN / APP_SECRET: chưa nhận tin từ fanpage, chỉ dùng được trang /thu");
 
 const client = new Anthropic();
@@ -558,6 +557,7 @@ const chiCamOn = (s) => {
   return !t || (t.length <= 25 && !/\d/.test(t) && (!/\p{L}/u.test(t) || /ok|oke|cảm ơn|cám ơn|cam on|thank|tks|vâng|ừ|uk|dạ|được|đc/i.test(t)));
 };
 async function reply(id, customerText, sendMot = sendFb) {
+  await daNapMa;
   // Kịch bản có thể tách một lượt thành nhiều tin bằng [TÁCH TIN] (ví dụ: lời chào rồi câu trả lời riêng)
   let daGanNhan = false; // nhánh chốt đơn tự gắn (kèm luu_don); các nhánh khác lỡ nói câu chốt thì gắn ở đây
   const send = async (id, t) => {
@@ -885,7 +885,6 @@ app.post("/webhook", (req, res) => {
   if (req.body.object !== "page") return;
 
   for (const entry of req.body.entry ?? []) trangHienTai.run(entry.id, () => {
-    if (!trangChinh || entry.id === trangChinh) trangId ??= entry.id;
     // Ghi lại loại sự kiện để dò lỗi (không ghi nội dung tin)
     console.log("[webhook] trang", entry.id, "messaging:", (entry.messaging ?? []).length, "standby:", (entry.standby ?? []).length, "changes:", (entry.changes ?? []).length);
     for (const ch of entry.changes ?? []) {
@@ -913,7 +912,7 @@ app.post("/webhook", (req, res) => {
       // Nhân viên trả lời qua Sapo (tin do trang gửi, không có nhãn AI): AI nhường khách này
       if (msg.is_echo) { if (msg.metadata !== BOT_TAG && nguoiThat(ev.recipient.id, msg.app_id)) nvTraLoi(ev.recipient.id, `ứng dụng ${msg.app_id} trả lời khách`, msg.text); continue; }
       // Chỉ giành khi bật GIANH_QUYEN=1, để khách thường vẫn do Sapo trả lời
-      if (ev.sender?.id) { user(ev.sender.id).khachNhanLuc = Date.now(); ghiGan(ev.sender.id, "khach", msg.text); }
+      if (ev.sender?.id) { user(ev.sender.id).khachNhanLuc = Date.now(); user(ev.sender.id).trang = entry.id; ghiGan(ev.sender.id, "khach", msg.text); }
       if (!process.env.GIANH_QUYEN || !ev.sender?.id || user(ev.sender.id).pausedUntil > Date.now()) continue;
       takeThread(ev.sender.id, noiDung(msg));
     }
