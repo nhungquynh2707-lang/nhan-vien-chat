@@ -2,6 +2,7 @@
 // Chạy: node --env-file=.env bot.js
 import crypto from "node:crypto";
 import fs from "node:fs";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import Anthropic from "@anthropic-ai/sdk";
@@ -20,6 +21,19 @@ const {
 
 for (const [k, v] of Object.entries({ VERIFY_TOKEN, ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY })) {
   if (!v) { console.error(`Thiếu biến ${k} (đặt trong Variables của Railway hoặc file .env)`); process.exit(1); }
+}
+// Nhiều fanpage, một bot: thêm biến PAGE_ACCESS_TOKEN_2, _3... (mã Trang của từng page, cùng ứng dụng Meta).
+// Bot hỏi Facebook mỗi mã thuộc page nào; tin của page nào thì trả lời bằng mã page đó.
+const MA_TRANG = new Map(); // ID page -> mã Trang
+const trangHienTai = new AsyncLocalStorage(); // ID page của tin đang xử lý (gắn ở webhook)
+let trangChinh = null; // page của PAGE_ACCESS_TOKEN: Pancake chỉ dùng cho page này
+const tok = (id) => MA_TRANG.get(trangHienTai.getStore() ?? state.users?.[id]?.trang) ?? PAGE_ACCESS_TOKEN;
+const khacTrangChinh = () => { const t = trangHienTai.getStore(); return !!(t && trangChinh && t !== trangChinh); };
+for (const [ten, ma] of Object.entries(process.env)) {
+  if (!/^PAGE_ACCESS_TOKEN(_\d+)?$/.test(ten) || !ma) continue;
+  fetch(`${process.env.GRAPH_URL || "https://graph.facebook.com"}/${GRAPH_VERSION}/me?fields=id,name&access_token=${ma.trim()}`).then((r) => r.json())
+    .then((p) => { if (!p.id) return console.warn("[nhiều page]", ten, "lỗi:", p.error?.message); MA_TRANG.set(p.id, ma.trim()); if (ten === "PAGE_ACCESS_TOKEN") trangChinh = p.id; console.log("[nhiều page]", ten, "→", p.name, p.id); })
+    .catch((e) => console.warn("[nhiều page]", ten, "lỗi:", e.message));
 }
 if (!PAGE_ACCESS_TOKEN || !APP_SECRET) console.warn("Chưa có PAGE_ACCESS_TOKEN / APP_SECRET: chưa nhận tin từ fanpage, chỉ dùng được trang /thu");
 
@@ -287,9 +301,9 @@ const khachQuen = (k) =>
 const THONG_TIN = /0\d[\d .]{7,11}\d|xã|phường|huyện|quận|tỉnh|thôn|xóm|khu phố|thị trấn|số nhà|(^|\s)ấp\s/i;
 // Đọc ~20 tin gần nhất giữa khách và fanpage (gồm tin nhân viên/AI khác) để bot nối tiếp được
 async function lichSuChat(id) {
-  if (!PAGE_ACCESS_TOKEN) return null;
+  if (!tok(id)) return null;
   try {
-    const r = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/me/conversations?platform=messenger&user_id=${id}&fields=messages.limit(100){message,from,created_time}&access_token=${PAGE_ACCESS_TOKEN}`).then((x) => x.json());
+    const r = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/me/conversations?platform=messenger&user_id=${id}&fields=messages.limit(100){message,from,created_time}&access_token=${tok(id)}`).then((x) => x.json());
     if (r.error) { console.log("[lịch sử chat] không đọc được:", r.error.message); return null; }
     // Facebook có thể trả ít hơn 100 tin một lần: đọc tiếp trang sau cho đủ
     let trang = r.data?.[0]?.messages;
@@ -323,7 +337,7 @@ let trangId = process.env.PANCAKE_PAGE_ID, nhanId;
 const PHIEU_CHO = [0, 5000, 15000];
 async function ghiPhieuPancake(psid, message) {
   const tk = process.env.PANCAKE_TOKEN;
-  if (!tk || !trangId || !/^\d+$/.test(psid)) return;
+  if (!tk || !trangId || khacTrangChinh() || !/^\d+$/.test(psid)) return;
   try {
     const q = "page_access_token=" + encodeURIComponent(tk);
     // Hội thoại vừa được bot trả lời nên nằm trong 60 hội thoại mới nhất, nhưng Pancake có thể
@@ -360,7 +374,7 @@ function phieuDon(u, luu) {
 }
 async function ganNhanPancake(psid, tenNhan) {
   const tk = process.env.PANCAKE_TOKEN;
-  if (!tk || !trangId || !/^[0-9]+$/.test(psid)) return;
+  if (!tk || !trangId || khacTrangChinh() || !/^[0-9]+$/.test(psid)) return;
   const ten = (tenNhan || process.env.PANCAKE_TAG || "chưa lưu").trim().toLowerCase();
   try {
     const q = "page_access_token=" + encodeURIComponent(tk);
@@ -740,7 +754,7 @@ async function reply(id, customerText, sendMot = sendFb) {
 // ---------- Facebook Messenger ----------
 async function graph(body, guiLai = false) {
   const base = process.env.GRAPH_URL || "https://graph.facebook.com"; // GRAPH_URL chỉ dùng khi chạy thử
-  const r = await fetch(`${base}/${GRAPH_VERSION}/me/messages?access_token=${PAGE_ACCESS_TOKEN}`, {
+  const r = await fetch(`${base}/${GRAPH_VERSION}/me/messages?access_token=${tok(body.recipient?.id)}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -860,8 +874,8 @@ app.post("/webhook", (req, res) => {
   res.sendStatus(200);
   if (req.body.object !== "page") return;
 
-  for (const entry of req.body.entry ?? []) {
-    trangId ??= entry.id;
+  for (const entry of req.body.entry ?? []) trangHienTai.run(entry.id, () => {
+    if (!trangChinh || entry.id === trangChinh) trangId ??= entry.id;
     // Ghi lại loại sự kiện để dò lỗi (không ghi nội dung tin)
     console.log("[webhook] trang", entry.id, "messaging:", (entry.messaging ?? []).length, "standby:", (entry.standby ?? []).length, "changes:", (entry.changes ?? []).length);
     for (const ch of entry.changes ?? []) {
@@ -877,6 +891,7 @@ app.post("/webhook", (req, res) => {
       const id = ev.sender?.id;
       if (!id) continue;
       user(id).khachNhanLuc = Date.now();
+      user(id).trang = entry.id; // việc chạy nền (nhắn miễn ship) gửi bằng mã đúng page
       ghiGan(id, "khach", msg?.text);
       if (msg?.text || msg?.attachments) enqueue(id, noiDung(msg));
       else if (ev.postback) enqueue(id, ev.postback.title || ev.postback.payload || "Bắt đầu");
@@ -892,7 +907,7 @@ app.post("/webhook", (req, res) => {
       if (!process.env.GIANH_QUYEN || !ev.sender?.id || user(ev.sender.id).pausedUntil > Date.now()) continue;
       takeThread(ev.sender.id, noiDung(msg));
     }
-  }
+  });
 });
 
 // Tin trang gửi ra có phải người thật gõ không. Máy tự trả lời (lời chào quảng cáo, trả lời tự động)
@@ -918,7 +933,7 @@ function noiDung(msg) {
 
 // Giành hội thoại để trả lời, trả lời xong thì trả lại cho ứng dụng cũ (Sapo) để nhân viên vẫn nhắn được
 const fbApi = (path, method, body) =>
-  fetch(`${process.env.GRAPH_URL || "https://graph.facebook.com"}/${GRAPH_VERSION}/${path}${path.includes("?") ? "&" : "?"}access_token=${PAGE_ACCESS_TOKEN}`, {
+  fetch(`${process.env.GRAPH_URL || "https://graph.facebook.com"}/${GRAPH_VERSION}/${path}${path.includes("?") ? "&" : "?"}access_token=${tok()}`, {
     method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body),
   }).then((r) => r.json()).catch((e) => ({ error: e.message }));
 const borrowed = new Map(); // khách -> ứng dụng đang giữ hội thoại trước khi bot giành
