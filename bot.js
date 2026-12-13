@@ -32,8 +32,8 @@ const ANH_VOL = process.env.RAILWAY_VOLUME_MOUNT_PATH ? process.env.RAILWAY_VOLU
 const ANH_SHOP = process.env.ANH_FILE ? JSON.parse(fs.readFileSync(new URL("./" + process.env.ANH_FILE, import.meta.url), "utf8"))
   : ANH_VOL && fs.existsSync(ANH_VOL + "/anh.json") ? JSON.parse(fs.readFileSync(ANH_VOL + "/anh.json", "utf8")) : null;
 // Video hướng dẫn của từng shop (file trong anh/); shop không có ở đây thì không có công cụ gui_video
-// VIDEO_FILE = đường dẫn trong anh/ (ví dụ eothon/video.mp4), VIDEO_MO_TA = khi nào gửi
-const VIDEO = process.env.VIDEO_FILE ? { file: process.env.VIDEO_FILE, mo_ta: process.env.VIDEO_MO_TA || "Gửi video giới thiệu của shop cho khách. Gửi tối đa 1 lần mỗi cuộc chat." } : null;
+// VIDEO_FILE = đường dẫn trong anh/, nhiều video cách nhau dấu phẩy (gửi hết một lượt); VIDEO_MO_TA = khi nào gửi
+const VIDEO = process.env.VIDEO_FILE ? { file: process.env.VIDEO_FILE.split(",").map((x) => x.trim()).filter(Boolean), mo_ta: process.env.VIDEO_MO_TA || "Gửi video giới thiệu của shop cho khách. Gửi tối đa 1 lần mỗi cuộc chat." } : null;
 // Railway tự đặt RAILWAY_VOLUME_MOUNT_PATH khi gắn Volume: lưu ở đó để không mất khi cập nhật bot
 const VOL = process.env.RAILWAY_VOLUME_MOUNT_PATH;
 const STATE_FILE = VOL ? `${VOL}/state.json` : new URL("./state.json", import.meta.url);
@@ -662,7 +662,7 @@ async function reply(id, customerText, sendMot = sendFb) {
             return { type: "tool_result", tool_use_id: c.id, content: "Đã gửi ảnh cho khách." };
           }
           if (c.name === "gui_video") {
-            pending.push({ video: `${BASE_URL}/anh/${VIDEO.file}` });
+            pending.push(...VIDEO.file.map((f) => ({ video: `${BASE_URL}/anh/${f}` })));
             return { type: "tool_result", tool_use_id: c.id, content: "Đã gửi video cho khách. Không gửi lại video này nữa." };
           }
           if (c.name === "tra_don") return { type: "tool_result", tool_use_id: c.id, content: JSON.stringify(kq[c.id]) };
