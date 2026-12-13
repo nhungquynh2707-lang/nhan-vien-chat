@@ -29,10 +29,13 @@ const trangHienTai = new AsyncLocalStorage(); // ID page của tin đang xử l�
 let trangChinh = null; // page của PAGE_ACCESS_TOKEN: Pancake chỉ dùng cho page này
 const tok = (id) => MA_TRANG.get(trangHienTai.getStore() ?? state.users?.[id]?.trang) ?? PAGE_ACCESS_TOKEN;
 const khacTrangChinh = () => { const t = trangHienTai.getStore(); return !!(t && trangChinh && t !== trangChinh); };
+// Tự cho page gửi đủ 5 loại tin về bot (khỏi bấm "Thêm đăng ký" trên trang ứng dụng Meta)
+const dangKyTrang = (p, ma, ten) => fetch(`${process.env.GRAPH_URL || "https://graph.facebook.com"}/${GRAPH_VERSION}/${p.id}/subscribed_apps`, { method: "POST", body: new URLSearchParams({ subscribed_fields: "messages,messaging_postbacks,message_echoes,standby,messaging_handovers", access_token: ma }) })
+  .then((r) => r.json()).then((r) => console.log("[nhiều page]", ten, "đăng ký nhận tin:", r.success ? "xong" : r.error?.message));
 for (const [ten, ma] of Object.entries(process.env)) {
   if (!/^PAGE_ACCESS_TOKEN(_\d+)?$/.test(ten) || !ma) continue;
   fetch(`${process.env.GRAPH_URL || "https://graph.facebook.com"}/${GRAPH_VERSION}/me?fields=id,name&access_token=${ma.trim()}`).then((r) => r.json())
-    .then((p) => { if (!p.id) return console.warn("[nhiều page]", ten, "lỗi:", p.error?.message); MA_TRANG.set(p.id, ma.trim()); if (ten === "PAGE_ACCESS_TOKEN") trangChinh = p.id; console.log("[nhiều page]", ten, "→", p.name, p.id); })
+    .then((p) => { if (!p.id) return console.warn("[nhiều page]", ten, "lỗi:", p.error?.message); MA_TRANG.set(p.id, ma.trim()); if (ten === "PAGE_ACCESS_TOKEN") trangChinh = p.id; console.log("[nhiều page]", ten, "→", p.name, p.id); if (ten !== "PAGE_ACCESS_TOKEN") return dangKyTrang(p, ma.trim(), ten); })
     .catch((e) => console.warn("[nhiều page]", ten, "lỗi:", e.message));
 }
 if (!PAGE_ACCESS_TOKEN || !APP_SECRET) console.warn("Chưa có PAGE_ACCESS_TOKEN / APP_SECRET: chưa nhận tin từ fanpage, chỉ dùng được trang /thu");
