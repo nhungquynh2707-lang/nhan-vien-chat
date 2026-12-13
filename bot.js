@@ -34,7 +34,7 @@ const dangKyTrang = (p, ma, ten) => fetch(`${process.env.GRAPH_URL || "https://g
   .then((r) => r.json()).then((r) => console.log("[nhiều page]", ten, "đăng ký nhận tin:", r.success ? "xong" : r.error?.message));
 for (const [ten, ma] of Object.entries(process.env)) {
   if (!/^PAGE_ACCESS_TOKEN(_\d+)?$/.test(ten) || !ma) continue;
-  fetch(`${process.env.GRAPH_URL || "https://graph.facebook.com"}/${GRAPH_VERSION}/me?fields=id,name&access_token=${ma.trim()}`).then((r) => r.json())
+  fetch(`${process.env.GRAPH_URL || "https://graph.facebook.com"}/${GRAPH_VERSION}/debug_token?input_token=${ma.trim()}&access_token=${ma.trim()}`).then((r) => r.json()).then((r) => ({ id: r.data?.profile_id, name: r.data?.application, error: r.error ?? (r.data?.is_valid === false ? { message: "mã hết hạn hoặc sai" } : null) }))
     .then((p) => { if (!p.id) return console.warn("[nhiều page]", ten, "lỗi:", p.error?.message); MA_TRANG.set(p.id, ma.trim()); if (ten === "PAGE_ACCESS_TOKEN") trangChinh = p.id; console.log("[nhiều page]", ten, "→", p.name, p.id); if (ten !== "PAGE_ACCESS_TOKEN") return dangKyTrang(p, ma.trim(), ten); })
     .catch((e) => console.warn("[nhiều page]", ten, "lỗi:", e.message));
 }
