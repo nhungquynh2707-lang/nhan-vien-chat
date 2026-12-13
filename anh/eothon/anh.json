@@ -1,9 +1,31 @@
 {
  "hieu_qua": {
-  "mo_ta": "2 ảnh trước-sau của khách đã làm giảm mỡ bụng. Gửi khi khách hỏi có hiệu quả không, có giảm thật không, xin hình khách đã làm. Tối đa 1 lần mỗi cuộc chat.",
+  "mo_ta": "2 ảnh trước-sau + video bấm huyệt. Gửi khi khách hỏi hiệu quả, cam kết, đảm bảo, giảm được bao nhiêu.",
   "anh": [
    "eothon/truoc-sau-1.jpg",
    "eothon/truoc-sau-2.jpg"
+  ],
+  "video": [
+   "eothon/video-bam-huyet.mp4"
+  ]
+ },
+ "cach_lam": {
+  "mo_ta": "video làm bằng dụng cụ. Gửi khi khách hỏi làm như thế nào, có đau không.",
+  "video": [
+   "eothon/video-dung-cu.mp4"
+  ]
+ },
+ "truoc_sau": {
+  "mo_ta": "chỉ 2 ảnh trước-sau. Gửi khi khách lưỡng lự (để suy nghĩ, báo sau, sợ không hiệu quả) mà chưa gửi hieu_qua.",
+  "anh": [
+   "eothon/truoc-sau-1.jpg",
+   "eothon/truoc-sau-2.jpg"
+  ]
+ },
+ "them_video": {
+  "mo_ta": "video bấm huyệt ngũ mạch. Chỉ gửi khi khách xin xem thêm video.",
+  "video": [
+   "eothon/video-ngu-mach.mp4"
   ]
  }
 }
