@@ -584,7 +584,7 @@ async function chonBan(goc, ds, yeuCau = "") {
   for (const [i, p] of ds.entries()) content.push({ type: "text", text: `BẢN ${i + 1}:` }, await anh(p));
   content.push({ type: "text", text: SA_CHAM + (yeuCau && `\nKhách yêu cầu chỉnh: "${yeuCau}". Thay đổi đúng theo yêu cầu này được phép, không tính là sai điều 1 và 3.`) });
   const res = await client.beta.messages.create({
-    model: process.env.SIEU_AM_CHON_MODEL || "claude-opus-5-5",
+    model: process.env.SIEU_AM_CHON_MODEL || "claude-sonnet-5-5",
     max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
@@ -605,7 +605,7 @@ async function vungBe(goc, W, H) {
   try {
     await ffmpeg("-i", goc, "-vf", "scale='min(1024,iw)':-2", "-q:v", "3", goc + ".vung.jpg");
     const res = await client.beta.messages.create({
-      model: process.env.SIEU_AM_CHON_MODEL || "claude-opus-5-5",
+      model: process.env.SIEU_AM_CHON_MODEL || "claude-sonnet-5-5",
       max_tokens: 8000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
