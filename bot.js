@@ -1091,8 +1091,9 @@ const TOOL_BL = {
     properties: {
       tra_loi: { type: "string", description: "Câu bot sẽ nhắn nếu khách gửi bình luận này qua Messenger. Chuỗi rỗng nếu không nên trả lời." },
       co_sdt_dia_chi: { type: "boolean", description: "true nếu bình luận có số điện thoại hoặc địa chỉ của khách" },
+      nhan_rieng: { type: "boolean", description: "false nếu khách chỉ động viên, khen, thương (không hỏi gì, không muốn mua): chỉ trả lời công khai, không nhắn Messenger" },
     },
-    required: ["tra_loi", "co_sdt_dia_chi"],
+    required: ["tra_loi", "co_sdt_dia_chi", "nhan_rieng"],
   },
 };
 // Mô hình đôi khi viết lộ cú pháp gọi công cụ ra chữ (Nga Cố Gắng 12/12/2026 gửi "<parameter name=\"co_sdt_dia_chi\">false" cho khách): không gửi
@@ -1110,7 +1111,7 @@ async function soanBinhLuan(binhLuan, baiViet = "") {
   const r = res.content.find((b) => b.type === "tool_use")?.input ?? {};
   // Mô hình đôi khi trả '""' hoặc [KHÔNG TRẢ LỜI] thay cho chuỗi rỗng: coi là không trả lời
   const traLoi = String(r.tra_loi || "").replace(/\[(KHÔNG TRẢ LỜI|KHÔNG CÓ THÔNG TIN)\]/g, "").replace(/\[TÁCH TIN\]/g, " ").replace(/^["'\s]+|["'\s]+$/g, "");
-  return { traLoi: RAC_XML.test(traLoi) ? "" : traLoi, coThongTin: !!r.co_sdt_dia_chi };
+  return { traLoi: RAC_XML.test(traLoi) ? "" : traLoi, coThongTin: !!r.co_sdt_dia_chi, nhanRieng: r.nhan_rieng !== false || !!r.co_sdt_dia_chi };
 }
 const daTraLoiBL = new Set(); // shortcut: chỉ nhớ trong bộ nhớ, khởi động lại giữa lúc Facebook gửi lại sự kiện thì có thể trả lời 2 lần (hiếm)
 async function binhLuan(pageId, v) {
@@ -1118,10 +1119,12 @@ async function binhLuan(pageId, v) {
   if (v.item !== "comment" || v.verb !== "add" || !v.message || v.from?.id === pageId || daTraLoiBL.has(v.comment_id)) return;
   daTraLoiBL.add(v.comment_id);
   const bai = await fbApi(`${v.post_id}?fields=message`, "GET");
-  const { traLoi, coThongTin } = await soanBinhLuan(v.message, bai.message);
-  console.log("[bình luận]", v.comment_id, traLoi ? "trả lời" : "bỏ qua", coThongTin ? "(có SĐT/địa chỉ, ẩn)" : "");
+  const { traLoi, coThongTin, nhanRieng } = await soanBinhLuan(v.message, bai.message);
+  console.log("[bình luận]", v.comment_id, traLoi ? "trả lời" : "bỏ qua", coThongTin ? "(có SĐT/địa chỉ, ẩn)" : "", traLoi && !nhanRieng ? "(chỉ động viên, không nhắn riêng)" : "");
   if (!traLoi) return;
   const loi = (r, viec) => r.error && console.error(`[bình luận] lỗi ${viec}:`, JSON.stringify(r.error));
+  // Khách chỉ động viên: cảm ơn công khai, không nhắn Messenger (chủ page 14/12/2026)
+  if (!nhanRieng) return loi(await fbApi(`${v.comment_id}/comments`, "POST", { message: traLoi }), "trả lời công khai");
   // Có SĐT/địa chỉ: ẩn để giữ kín thông tin khách, chép thông tin vào tin nhắn riêng để nhân viên và bot Messenger thấy
   // Nhắn riêng trước: Facebook có lúc chặn (lỗi #10/1893063 trang bị hạn chế nhắn tin, 07/12/2026) thì câu công khai không được nói "đã nhắn"
   const rieng = coThongTin ? `dạ em nhận được thông tin anh chị để lại: ${v.message}\n${traLoi}` : traLoi;
