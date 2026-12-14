@@ -564,16 +564,18 @@ async function gemini(model, png, them = "") {
   if (!anh) throw new Error(`${model} không trả ảnh (${r.status} ${j.candidates?.[0]?.finishReason || j.promptFeedback?.blockReason || j.error?.message || ""})`);
   return Buffer.from(anh, "base64");
 }
-// Mặc định bản Pro (Flash hay từ chối ảnh thai nhi và dựng ra mặt sơ sinh); đổi bằng biến SIEU_AM_GEMINI
-const banGemini = (png, them) => gemini(process.env.SIEU_AM_GEMINI || "gemini-3-pro-image", png, them);
+// Flash đôi khi từ chối ảnh thai nhi: thử lại 1 lần bằng bản Pro
+const banGemini = (png, them) => gemini("gemini-3.1-flash-image", png, them).catch((e) => {
+  console.log("[siêu âm]", e.message, "→ thử bản Pro");
+  return gemini("gemini-3-pro-image", png, them);
+});
 
 // Không có người duyệt: Claude Opus xem ảnh gốc + các bản, chọn bản đạt (lúc thử, 4/6 bản Flash bị thêm tay, bịa chữ, cục lạ, méo mặt)
-const SA_CHAM = `Bạn kiểm tra ảnh trước khi gửi khách. ẢNH GỐC là ảnh siêu âm 3D/4D khách gửi; mỗi BẢN là ảnh siêu âm 5D dựng lại từ ảnh gốc. Một bản ĐẠT khi đủ cả 5 điều:
+const SA_CHAM = `Bạn kiểm tra ảnh trước khi gửi khách. ẢNH GỐC là ảnh siêu âm 3D/4D khách gửi; mỗi BẢN là ảnh siêu âm 5D dựng lại từ ảnh gốc. Một bản ĐẠT khi đủ cả 4 điều:
 1. Không thêm thứ không có trong ảnh gốc: chỉ có bàn tay, cánh tay ở chỗ ảnh gốc có bàn tay hoặc khối cạnh mặt; không thêm tóc, đồ vật; không thêm hay đổi chữ, số trên màn hình (bịa chữ mới là KHÔNG ĐẠT).
 2. Mặt bé bình thường, cân đối: không méo, không có cục u, mụn, lỗ hay mẩu thừa trên trán, mắt, má, mũi; không có ngón tay mọc ra từ mặt; bàn tay (nếu ảnh gốc có) đủ ngón và tự nhiên.
 3. Đúng hướng mặt, góc nghiêng, tư thế, vị trí và bố cục như ảnh gốc.
 4. Trông như ảnh siêu âm 5D thật trong bụng mẹ, không phải ảnh chụp em bé sơ sinh hay tranh vẽ.
-5. Đẹp hơn ảnh gốc thấy rõ ngay: mặt bé nét, mịn, da hồng như siêu âm 5D HDlive. Bản gần như y hệt ảnh gốc (chỉ nét hơn chút, màu như cũ) là KHÔNG ĐẠT.
 Xem kỹ từng bản. Trong các bản đạt, chọn bản đẹp và tự nhiên nhất. Không bản nào đạt thì ban = 0.`;
 async function chonBan(goc, ds, yeuCau = "") {
   const anh = async (p) => {
@@ -584,7 +586,7 @@ async function chonBan(goc, ds, yeuCau = "") {
   for (const [i, p] of ds.entries()) content.push({ type: "text", text: `BẢN ${i + 1}:` }, await anh(p));
   content.push({ type: "text", text: SA_CHAM + (yeuCau && `\nKhách yêu cầu chỉnh: "${yeuCau}". Thay đổi đúng theo yêu cầu này được phép, không tính là sai điều 1 và 3.`) });
   const res = await client.beta.messages.create({
-    model: process.env.SIEU_AM_CHON_MODEL || "claude-sonnet-5-5",
+    model: process.env.SIEU_AM_CHON_MODEL || "claude-opus-5-5",
     max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
@@ -605,7 +607,7 @@ async function vungBe(goc, W, H) {
   try {
     await ffmpeg("-i", goc, "-vf", "scale='min(1024,iw)':-2", "-q:v", "3", goc + ".vung.jpg");
     const res = await client.beta.messages.create({
-      model: process.env.SIEU_AM_CHON_MODEL || "claude-sonnet-5-5",
+      model: process.env.SIEU_AM_CHON_MODEL || "claude-opus-5-5",
       max_tokens: 8000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
@@ -646,22 +648,26 @@ async function dungAnh(d) {
   if (!caAnh) await ffmpeg("-i", f("goc.png"), "-vf", `crop=${v.w}:${v.h}:${v.x}:${v.y}`, "-frames:v", "1", f("be.png"));
   const guiGemini = caAnh ? goc : fs.readFileSync(f("be.png"));
   const F = Math.max(4, Math.round(Math.min(v.w, v.h) * 0.06)); // viền mờ khi dán lại
-  // Dựng lần lượt từng bản, đạt thì dừng (đỡ tiền Gemini): tối đa SIEU_AM_SO_BAN bản (mặc định 4)
-  const toiDa = Number(process.env.SIEU_AM_SO_BAN || 4);
-  for (let i = 1; i <= toiDa; i++) {
-    const n = f(`ban${i}`);
-    try {
-      fs.writeFileSync(n, await banGemini(guiGemini, them));
-      if (caAnh) await ffmpeg("-i", n, "-vf", `scale=${W}:${H}:flags=lanczos`, "-frames:v", "1", n + ".png"); // co đúng kích thước ảnh gốc
-      else await ffmpeg("-i", f("goc.png"), "-i", n, "-filter_complex", // dán vùng bé đã dựng vào đúng chỗ, viền mờ dần cho liền
-        `[1]scale=${v.w}:${v.h}:flags=lanczos,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*min(1,min(min(X,Y),min(W-1-X,H-1-Y))/${F})'[be];[0]format=rgba[nen];[nen][be]overlay=${v.x}:${v.y},format=rgb24`,
-        "-frames:v", "1", n + ".png");
-    } catch (e) { console.log(`[siêu âm] bản ${i} lỗi:`, e.message); continue; }
+  for (let lan = 1; lan <= 2; lan++) { // không bản nào đạt thì dựng lại 1 lần
+    const ds = [];
+    await Promise.all([1, 2, 3].map(async (i) => {
+      try {
+        const n = f(`l${lan}-ban${i}`);
+        fs.writeFileSync(n, await banGemini(guiGemini, them));
+        if (caAnh) await ffmpeg("-i", n, "-vf", `scale=${W}:${H}:flags=lanczos`, "-frames:v", "1", n + ".png"); // co đúng kích thước ảnh gốc
+        else await ffmpeg("-i", f("goc.png"), "-i", n, "-filter_complex", // dán vùng bé đã dựng vào đúng chỗ, viền mờ dần cho liền
+          `[1]scale=${v.w}:${v.h}:flags=lanczos,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*min(1,min(min(X,Y),min(W-1-X,H-1-Y))/${F})'[be];[0]format=rgba[nen];[nen][be]overlay=${v.x}:${v.y},format=rgb24`,
+          "-frames:v", "1", n + ".png");
+        ds.push(n + ".png");
+      } catch (e) { console.log(`[siêu âm] lần ${lan} bản ${i} lỗi:`, e.message); }
+    }));
+    if (!ds.length) continue;
     coBan = true;
-    const chon = await chonBan(f("goc.png"), [n + ".png"], yeuCau);
-    console.log(`[siêu âm] ${path.basename(d)} bản ${i}: ${chon.ban === 1 ? "ĐẠT" : "không đạt"} – ${chon.ly_do}`);
-    if (chon.ban === 1) {
-      fs.copyFileSync(n + ".png", f("sau.png")); // ảnh gửi khách = đúng ảnh "sau" trong video
+    ds.sort();
+    const chon = await chonBan(f("goc.png"), ds, yeuCau);
+    console.log(`[siêu âm] ${path.basename(d)} lần ${lan}: ${ds.length} bản, chọn bản ${chon.ban || "nào cũng không đạt"} – ${chon.ly_do}`);
+    if (chon.ban >= 1 && chon.ban <= ds.length) {
+      fs.copyFileSync(ds[chon.ban - 1], f("sau.png")); // ảnh gửi khách = đúng ảnh "sau" trong video
       await lamVideo(d, W, H);
       return true;
     }
