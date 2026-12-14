@@ -66,7 +66,7 @@ ok(tools.includes("dung_sieu_am"), "bật SIEU_AM: Claude có công cụ dung_si
 
 await b.anh("A", anh1);
 await cho(() => cua("A").at(-1)?.tep === "qr-sieu-am.png", 60000);
-ok(tom(cua("A").slice(1)) === "chữ | image:sau.png | video:video.mp4 | chữ | image:qr-sieu-am.png" && cua("A").every((g) => g.loai === "text" || g.meta),
+ok(tom(cua("A").slice(1)) === "chữ | image:sau.jpg | video:video.mp4 | chữ | image:qr-sieu-am.png" && cua("A").every((g) => g.loai === "text" || g.meta),
   "ảnh 1: khách nhận chữ chờ + ảnh 5D + video + lời xin tiền + QR (tệp tải lên có nhãn ai-bot) – " + tom(cua("A").slice(1)));
 ok(gemini === 3 && geminiDung && cham === 1, `ảnh 1: gọi Gemini 3 bản (đúng khóa, câu lệnh, ảnh), Opus chấm 1 lần (gemini ${gemini}, chấm ${cham})`);
 const v1 = viec("A")[0];
@@ -86,7 +86,7 @@ n = cua("A").length;
 await b.trang("A", "đã nhận tiền 1 ảnh");
 await cho(() => cua("A").slice(n).some((g) => g.tep === "qr-sieu-am.png"), 60000);
 ok(!/tạm dừng AI\] khách A/.test(b.log()) && /chủ shop báo đã nhận tiền 1 ảnh của khách A/.test(b.log()), "chủ shop nhắn \"đã nhận tiền 1 ảnh\": bot không tạm dừng");
-ok(gemini === 6 && tom(cua("A").slice(n)) === "image:sau.png | video:video.mp4 | chữ | image:qr-sieu-am.png", "…và dựng, gửi ảnh 2 – " + tom(cua("A").slice(n)));
+ok(gemini === 6 && tom(cua("A").slice(n)) === "image:sau.jpg | video:video.mp4 | chữ | image:qr-sieu-am.png", "…và dựng, gửi ảnh 2 – " + tom(cua("A").slice(n)));
 
 n = cua("A").length;
 await b.anh("A", anh1);

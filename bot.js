@@ -401,7 +401,8 @@ async function reply(id, customerText, sendMot = sendFb) {
       messages,
     });
     messages.push({ role: "assistant", content: res.content });
-    const text = res.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
+    // bỏ dấu <<< >>> bao đoạn nguyên văn trong kịch bản: không gửi khách
+    const text = res.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").replace(/^[ \t]*(<<<|>>>)[ \t]*$/gm, "").trim();
 
     if (res.stop_reason === "refusal") {
       await baoChuyen(send, id);
@@ -485,7 +486,7 @@ async function graph(body, guiLai = false, file) {
   if (file) {
     const fd = new FormData();
     for (const [k, v] of Object.entries(body)) fd.append(k, typeof v === "string" ? v : JSON.stringify(v));
-    fd.append("filedata", new Blob([fs.readFileSync(file)], { type: file.endsWith(".mp4") ? "video/mp4" : "image/png" }), path.basename(file));
+    fd.append("filedata", new Blob([fs.readFileSync(file)], { type: file.endsWith(".mp4") ? "video/mp4" : file.endsWith(".jpg") ? "image/jpeg" : "image/png" }), path.basename(file));
     opt = { method: "POST", body: fd };
   }
   const r = await fetch(`${base}/${GRAPH_VERSION}/me/messages?access_token=${PAGE_ACCESS_TOKEN}`, opt);
@@ -629,8 +630,15 @@ async function lamMot(id, ten) {
   const d = path.join(SA_DIR, ten), s = sa(user(id));
   typing(id).catch(() => {});
   const xong = await dungAnh(d).catch((e) => console.error("[siêu âm] lỗi dựng ảnh khách", id, e.message));
-  if (!xong || !(await sendFb(id, { file: path.join(d, "sau.png"), type: "image" }))) {
-    if (xong) console.error("[siêu âm] không gửi được ảnh cho khách", id);
+  // Gửi khách bản JPEG của sau.png: Facebook từ chối tải lên PNG của Gemini (lỗi 2018047)
+  const jpg = path.join(d, "sau.jpg");
+  const jpgOk = xong && (await ffmpeg("-i", path.join(d, "sau.png"), "-q:v", "2", jpg).then(() => true, (e) => console.error("[siêu âm] lỗi đổi JPEG", e.message)));
+  if (!jpgOk || !(await sendFb(id, { file: jpg, type: "image" }))) {
+    // bỏ dấu "đã nhận ảnh" để khách/chủ shop gửi lại cùng ảnh thì bot làm lại
+    const m = crypto.createHash("md5").update(fs.readFileSync(path.join(d, "vao"))).digest("hex");
+    s.md5 = s.md5.filter((x) => x !== m);
+    saveState();
+    if (xong) console.error("[siêu âm] không gửi được ảnh cho khách", id, "– gửi lại cùng ảnh thì bot làm lại");
     else await sendFb(id, "Dạ ảnh của mình hơi khó dựng, mình chờ em thêm chút để em làm kỹ hơn nhé ạ.");
     pause(id, `siêu âm: KHÔNG GỬI ĐƯỢC ẢNH ĐẠT, chủ shop tự xử lý ảnh ${ten}`);
     return false;
