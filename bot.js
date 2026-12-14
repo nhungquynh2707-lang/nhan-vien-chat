@@ -823,8 +823,6 @@ app.post("/webhook", (req, res) => {
   if (req.body.object !== "page") return;
 
   for (const entry of req.body.entry ?? []) {
-    // Một ứng dụng có thể nối nhiều trang: chỉ trả lời tin của trang ứng với PAGE_ACCESS_TOKEN
-    if (TRANG_CUA_BOT && entry.id !== TRANG_CUA_BOT) { console.log("[webhook] bỏ qua tin của trang khác", entry.id); continue; }
     // Ghi lại loại sự kiện để dò lỗi (không ghi nội dung tin)
     console.log("[webhook] trang", entry.id, "messaging:", (entry.messaging ?? []).length, "standby:", (entry.standby ?? []).length, "changes:", (entry.changes ?? []).length);
     for (const ch of entry.changes ?? []) {
@@ -1253,6 +1251,4 @@ app.get("/bai-hoc", (req, res) => {
 });
 
 app.get("/", (_req, res) => res.send("Nhân viên chat đang chạy"));
-let TRANG_CUA_BOT = null;
-if (PAGE_ACCESS_TOKEN) fbApi(`debug_token?input_token=${PAGE_ACCESS_TOKEN}`, "GET").then((d) => { TRANG_CUA_BOT = d.data?.profile_id || null; console.log("Trang của bot:", TRANG_CUA_BOT || "chưa rõ, nhận tin mọi trang – " + (d.error?.message || JSON.stringify(d)).slice(0, 200)); });
 app.listen(Number(PORT), () => console.log(`Đang chạy ở cổng ${PORT}, mô hình ${MODEL}`));
