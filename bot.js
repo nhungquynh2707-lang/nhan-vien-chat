@@ -564,8 +564,8 @@ async function gemini(model, png, them = "") {
   if (!anh) throw new Error(`${model} không trả ảnh (${r.status} ${j.candidates?.[0]?.finishReason || j.promptFeedback?.blockReason || j.error?.message || ""})`);
   return Buffer.from(anh, "base64");
 }
-// Chỉ dùng Flash (Pro đắt hơn nhiều): Flash từ chối thì vòng dựng sau thử lại Flash
-const banGemini = (png, them) => gemini("gemini-3.1-flash-image", png, them);
+// Mặc định bản Pro (Flash hay từ chối ảnh thai nhi và dựng ra mặt sơ sinh); đổi bằng biến SIEU_AM_GEMINI
+const banGemini = (png, them) => gemini(process.env.SIEU_AM_GEMINI || "gemini-3-pro-image", png, them);
 
 // Không có người duyệt: Claude Opus xem ảnh gốc + các bản, chọn bản đạt (lúc thử, 4/6 bản Flash bị thêm tay, bịa chữ, cục lạ, méo mặt)
 const SA_CHAM = `Bạn kiểm tra ảnh trước khi gửi khách. ẢNH GỐC là ảnh siêu âm 3D/4D khách gửi; mỗi BẢN là ảnh siêu âm 5D dựng lại từ ảnh gốc. Một bản ĐẠT khi đủ cả 5 điều:
