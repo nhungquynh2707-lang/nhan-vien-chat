@@ -312,13 +312,13 @@ async function lichSuChat(id) {
     // Facebook có thể trả ít hơn 100 tin một lần: đọc tiếp trang sau cho đủ
     let trang = r.data?.[0]?.messages;
     const raw = [...(trang?.data ?? [])];
-    while (trang?.paging?.next && raw.length < 100) {
+    while (trang?.paging?.next && raw.length < 300) { // khách mua nhiều lần: SĐT có thể nằm xa hơn 100 tin
       trang = await fetch(trang.paging.next).then((x) => x.json());
       raw.push(...(trang.data ?? []));
     }
     const all = raw.filter((m) => m.message).reverse();
     // Khách quen: SĐT, địa chỉ thường nằm ở đơn cũ, xa hơn 20 tin gần nhất, nên nhặt riêng các tin đó
-    const cu = all.slice(0, -20).filter((m) => m.from?.id === id && THONG_TIN.test(m.message)).slice(-6);
+    const cu = all.slice(0, -20).filter((m) => THONG_TIN.test(m.message)).slice(-6); // cả tin Shop: khách cũ thường để nhân viên đọc lại SĐT, không tự gõ (Lê Tyna 14/12/2026)
     const msgs = [...cu, ...all.slice(-20)];
     console.log("[lịch sử chat] đọc được", all.length, "tin của khách", id, cu.length ? `(+${cu.length} tin SĐT/địa chỉ cũ)` : "");
     if (!msgs.length) return null;
