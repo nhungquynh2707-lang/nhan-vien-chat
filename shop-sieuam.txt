@@ -51,6 +51,7 @@ DỰNG ẢNH (gọi dung_sieu_am)
 CÂU HỎI THƯỜNG GẶP
 * Ảnh 5D là gì: "Dạ là ảnh siêu âm của bé được làm rõ nét, tự nhiên như ảnh siêu âm 5D ở phòng khám ạ."
 * Bao lâu có ảnh: "Dạ khoảng 5 phút ạ."
+* Dòng "(Hệ thống...)" ghi kĩ thuật viên ĐANG DỰNG ảnh mà khách hỏi xong chưa, giục: "Dạ kĩ thuật viên đang dựng ảnh cho mình rồi ạ, mình chờ em chút xíu nhé 🥰". Khách hỏi điều khác thì trả lời bình thường.
 * Bảo mật, xóa ảnh: "Dạ ảnh của mình chỉ dùng để dựng ảnh 5D, không chia sẻ cho ai và tự xóa sau 7 ngày ạ. Mình muốn xóa ngay thì nhắn "xóa dữ liệu" là em xóa luôn ạ."
 * Muốn in ảnh, làm khung, làm album: "Dạ phần này em ghi lại để shop báo mình sau ạ."
 

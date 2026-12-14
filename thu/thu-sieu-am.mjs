@@ -53,7 +53,7 @@ const fb = (q, body) => {
   return {};
 };
 
-const b = await chayBot({ port: 3996, fbPort: 3986, fb, env: { SIEU_AM: "1", SIEU_AM_CHO_PHUT: "0", SHOP_FILE: "shop-sieuam.txt", ANTHROPIC_BASE_URL: "http://localhost:3986",
+const b = await chayBot({ port: 3996, fbPort: 3986, fb, env: { SIEU_AM: "1", SIEU_AM_CHO_PHUT: "0.3", SHOP_FILE: "shop-sieuam.txt", ANTHROPIC_BASE_URL: "http://localhost:3986",
   GEMINI_URL: "http://localhost:3986", GEMINI_API_KEY: "gia", RAILWAY_VOLUME_MOUNT_PATH: vol } });
 const anh1 = "http://localhost:3996/anh/tren-tay-1.jpg", anh2 = "http://localhost:3996/anh/be-doi.jpg";
 const cua = (id) => gui.filter((g) => g.to === id);
@@ -132,6 +132,14 @@ await b.khach("E", "cho bé cười được không");
 await cho(() => cua("E").length >= n + 2, 20000);
 await wait(1000);
 ok(gemini === 12 && /yêu cầu chỉnh/.test(cua("E")[n]?.text) && viec("E").some((d) => fs.existsSync(path.join(d, "yeu-cau.txt"))), "khách xin chỉnh ảnh (đang nợ): lưu yêu cầu, xin tiền, chưa dựng");
+
+// Khách nhắn trong lúc đang dựng (bot chờ đủ 18 giây trước khi gửi): bot vẫn trả lời, rồi mới gửi ảnh
+await b.anh("F", anh1);
+await cho(() => cua("F").length >= 1, 20000);
+await b.khach("F", "xong chưa em");
+await cho(() => cua("F").some((g) => g.tep === "sau.jpg"), 60000);
+const iTraLoi = cua("F").findIndex((g, i) => i >= 1 && g.loai === "text"), iAnh = cua("F").findIndex((g) => g.tep === "sau.jpg");
+ok(iTraLoi > 0 && iTraLoi < iAnh, "khách nhắn lúc đang dựng: bot trả lời ngay, ảnh gửi sau – " + tom(cua("F")));
 
 chamBan = 0;
 const g0 = gemini, c0 = cham;

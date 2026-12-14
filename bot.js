@@ -409,7 +409,7 @@ async function reply(id, customerText, sendMot = sendFb) {
   }
   const nd = await noiDungClaude(customerText);
   // Siêu âm: tình trạng làm/trả tiền nằm ngoài history (pause và mốc 24 giờ xóa history), báo Claude mỗi lượt
-  messages.push({ role: "user", content: SIEU_AM && u.sa ? [{ type: "text", text: tinhTrangSA(u.sa) }, ...(typeof nd === "string" ? [{ type: "text", text: nd }] : nd)] : nd });
+  messages.push({ role: "user", content: SIEU_AM && u.sa ? [{ type: "text", text: tinhTrangSA(u.sa, id) }, ...(typeof nd === "string" ? [{ type: "text", text: nd }] : nd)] : nd });
 
   for (let step = 0; step < 5; step++) {
     const res = await client.messages.create({
@@ -549,7 +549,8 @@ const no = (s) => s.lam - s.tra;
 // SIEU_AM_STK: số tài khoản kèm lời xin tiền (đặt trên Railway, repo công khai nên không ghi vào code)
 const STK = process.env.SIEU_AM_STK ? "\n" + process.env.SIEU_AM_STK : "";
 const tienK = (n) => `${(n * GIA_ANH) / 1000}k`;
-const tinhTrangSA = (s) => `(Hệ thống, khách không thấy dòng này) Dịch vụ siêu âm của khách: shop đã gửi khách ${s.lam} ảnh 5D, đã nhận tiền ${s.tra} ảnh` +
+const tinhTrangSA = (s, id) => `(Hệ thống, khách không thấy dòng này) Dịch vụ siêu âm của khách: shop đã gửi khách ${s.lam} ảnh 5D, đã nhận tiền ${s.tra} ảnh` +
+  (dangDungKhach.get(id) ? `, kĩ thuật viên ĐANG DỰNG ${dangDungKhach.get(id)} ảnh (xong trong vài phút, hệ thống tự gửi khách)` : "") +
   (no(s) > 0 ? `, khách còn nợ ${no(s)} ảnh (${tienK(no(s))})` : "") + (s.cho.length ? `, ${s.cho.length} ảnh đang chờ khách trả tiền rồi làm` : "") + "." + (STK && ` Tài khoản nhận tiền của shop: ${STK.trim()}`);
 
 async function gemini(model, png, them = "") {
@@ -570,11 +571,12 @@ const banGemini = (png, them) => gemini("gemini-3.1-flash-image", png, them).cat
 });
 
 // Không có người duyệt: Claude Opus xem ảnh gốc + các bản, chọn bản đạt (lúc thử, 4/6 bản Flash bị thêm tay, bịa chữ, cục lạ, méo mặt)
-const SA_CHAM = `Bạn kiểm tra ảnh trước khi gửi khách. ẢNH GỐC là ảnh siêu âm 3D/4D khách gửi; mỗi BẢN là ảnh siêu âm 5D dựng lại từ ảnh gốc. Một bản ĐẠT khi đủ cả 4 điều:
+const SA_CHAM = `Bạn kiểm tra ảnh trước khi gửi khách. ẢNH GỐC là ảnh siêu âm 3D/4D khách gửi; mỗi BẢN là ảnh siêu âm 5D dựng lại từ ảnh gốc. Một bản ĐẠT khi đủ cả 5 điều:
 1. Không thêm thứ không có trong ảnh gốc: chỉ có bàn tay, cánh tay ở chỗ ảnh gốc có bàn tay hoặc khối cạnh mặt; không thêm tóc, đồ vật; không thêm hay đổi chữ, số trên màn hình (bịa chữ mới là KHÔNG ĐẠT).
 2. Mặt bé bình thường, cân đối: không méo, không có cục u, mụn, lỗ hay mẩu thừa trên trán, mắt, má, mũi; không có ngón tay mọc ra từ mặt; bàn tay (nếu ảnh gốc có) đủ ngón và tự nhiên.
 3. Đúng hướng mặt, góc nghiêng, tư thế, vị trí và bố cục như ảnh gốc.
 4. Trông như ảnh siêu âm 5D thật trong bụng mẹ, không phải ảnh chụp em bé sơ sinh hay tranh vẽ.
+5. Đẹp hơn ảnh gốc thấy rõ ngay: mặt bé nét, mịn, da hồng như siêu âm 5D HDlive. Bản gần như y hệt ảnh gốc (chỉ nét hơn chút, màu như cũ) là KHÔNG ĐẠT.
 Xem kỹ từng bản. Trong các bản đạt, chọn bản đẹp và tự nhiên nhất. Không bản nào đạt thì ban = 0.`;
 async function chonBan(goc, ds, yeuCau = "") {
   const anh = async (p) => {
@@ -703,12 +705,27 @@ async function guiQr(id) {
   if (fs.existsSync(QR_FILE)) return sendFb(id, { file: QR_FILE, type: "image" });
   console.error("[siêu âm] CHƯA CÓ MÃ QR: chủ shop mở /qr?key=<VERIFY_TOKEN> để tải ảnh QR lên");
 }
+// Dựng ảnh chạy riêng, không giữ lượt trả lời: khách nhắn trong lúc dựng thì bot vẫn trả lời
+const dangDungKhach = new Map(); // khách -> số ảnh đang dựng
+const chuoiDung = new Map(); // khách -> việc dựng nối tiếp nhau
+function chayNen(id, viec) {
+  const tail = (chuoiDung.get(id) ?? Promise.resolve()).then(viec).catch((e) => console.error("[siêu âm] lỗi dựng ảnh khách", id, e.message));
+  chuoiDung.set(id, tail);
+  return tail;
+}
 // Dựng và gửi một ảnh. true = đã gửi; "kho" = ảnh khó dựng, đã nhờ khách gửi ảnh khác;
 // false = lỗi (đã báo khách chờ, tạm dừng bot, báo chủ shop). mienPhi: làm lại, không tính tiền
 async function lamMot(id, ten, mienPhi = false) {
+  dangDungKhach.set(id, (dangDungKhach.get(id) || 0) + 1);
+  try { return await lamMot1(id, ten, mienPhi); } finally { dangDungKhach.set(id, dangDungKhach.get(id) - 1); }
+}
+async function lamMot1(id, ten, mienPhi) {
   const d = path.join(SA_DIR, ten), s = sa(user(id)), batDau = Date.now();
   typing(id).catch(() => {});
   const xong = await luotDung(id, () => dungAnh(d)).catch((e) => console.error("[siêu âm] lỗi dựng ảnh khách", id, e.message));
+  // Khách được báo "đợi 5 phút để kĩ thuật viên dựng": không gửi ảnh sớm hơn SIEU_AM_CHO_PHUT phút (mặc định 5)
+  const doi = batDau + Number(process.env.SIEU_AM_CHO_PHUT ?? 5) * 60000 - Date.now();
+  if (xong === true && doi > 0) await new Promise((ok) => setTimeout(ok, doi));
   // Gửi khách bản JPEG của sau.png: Facebook từ chối tải lên PNG của Gemini (lỗi 2018047)
   const jpg = path.join(d, "sau.jpg");
   const jpgOk = xong === true && (await ffmpeg("-i", path.join(d, "sau.png"), "-q:v", "2", jpg).then(() => true, (e) => console.error("[siêu âm] lỗi đổi JPEG", e.message)));
@@ -727,9 +744,6 @@ async function lamMot(id, ten, mienPhi = false) {
     pause(id, `siêu âm: ${xong ? "KHÔNG GỬI ĐƯỢC ẢNH cho khách" : "KHÔNG DỰNG ĐƯỢC ẢNH (lỗi Gemini?)"}, chủ shop tự xử lý`);
     return false;
   }
-  // Khách được báo "đợi 5 phút để kĩ thuật viên dựng": không gửi sớm hơn SIEU_AM_CHO_PHUT phút (mặc định 5)
-  const doi = batDau + Number(process.env.SIEU_AM_CHO_PHUT ?? 5) * 60000 - Date.now();
-  if (doi > 0) await new Promise((ok) => setTimeout(ok, doi));
   if (!mienPhi) s.lam++;
   s.cuoi = ten; // ảnh 5D gửi gần nhất: để làm lại / chỉnh
   saveState();
@@ -784,8 +798,8 @@ async function dungSieuAm(id, messages, input) {
       const ten = tao(fs.readFileSync(goc), fs.existsSync(path.join(SA_DIR, s.cuoi, "yeu-cau.txt")) ? fs.readFileSync(path.join(SA_DIR, s.cuoi, "yeu-cau.txt"), "utf8") : "");
       s.daLamLai.push(s.cuoi, ten);
       saveState();
-      const kq = await lamMot(id, ten, true);
-      return kq === null || kq === false ? null : "Đã làm lại và gửi khách ảnh mới (miễn phí). Không nhắn thêm: trả lời đúng [KHÔNG TRẢ LỜI].";
+      chayNen(id, () => lamMot(id, ten, true));
+      return "Kĩ thuật viên đang dựng lại ảnh (miễn phí), khoảng 5 phút hệ thống tự gửi khách. Đã báo khách chờ thì không nhắn thêm: trả lời đúng [KHÔNG TRẢ LỜI].";
     }
     s.cho.push(tao(fs.readFileSync(goc), yeuCau));
     saveState();
@@ -813,10 +827,9 @@ async function ketQua(id, s, soMoi, mo = `Dạ em nhận được ${soMoi} ảnh
     console.log(`[siêu âm] khách ${id} còn nợ ${no(s)} ảnh: lưu ${soMoi} ảnh mới, KHÔNG dựng, gửi lại QR`);
     return `Khách còn nợ ${no(s)} ảnh nên CHƯA làm ảnh mới; đã lưu ảnh, đã nhắn xin tiền và gửi lại mã QR. Không nhắn thêm: trả lời đúng [KHÔNG TRẢ LỜI], trừ khi khách còn hỏi điều khác chưa được trả lời.`;
   }
-  const lam = await lamTiep(id);
-  if (lam === null) return null;
-  if (!lam) return "Ảnh khó dựng, hệ thống đã nhờ khách gửi ảnh khác rõ hơn. Không nhắn thêm: trả lời đúng [KHÔNG TRẢ LỜI].";
-  return `Đã gửi khách ${lam} ảnh 5D kèm video, lời xin tiền và mã QR.${s.cho.length ? ` Còn ${s.cho.length} ảnh chờ khách trả tiền rồi làm.` : ""} Không nhắn thêm: trả lời đúng [KHÔNG TRẢ LỜI], trừ khi khách còn hỏi điều khác chưa được trả lời.`;
+  if (dangDungKhach.get(id)) return "Kĩ thuật viên đang dựng ảnh trước của khách; ảnh mới đã lưu, khách nhận và thanh toán ảnh trước xong thì làm tiếp. Nói khách ngắn gọn như vậy.";
+  chayNen(id, () => lamTiep(id));
+  return "Kĩ thuật viên đang dựng ảnh, khoảng 5 phút hệ thống tự gửi khách ảnh 5D, video, lời xin tiền và mã QR. Đã báo khách chờ thì không nhắn thêm: trả lời đúng [KHÔNG TRẢ LỜI]. Khách hỏi trong lúc chờ thì trả lời bình thường, ảnh đang được dựng.";
 }
 // Tin chủ shop báo đã nhận tiền: số ảnh đã trả (0 = không ghi số, coi như trả hết), null nếu không phải tin đó
 function soAnhDaTra(text = "") {
@@ -838,8 +851,7 @@ function daNhanTien(id, text) {
   saveState();
   console.log(`[siêu âm] chủ shop báo đã nhận tiền ${n || "hết"} ảnh của khách ${id}: đã làm ${s.lam}, đã trả ${s.tra}, chờ làm ${s.cho.length}`);
   // Xếp vào hàng của khách: không chạy song song với lượt trả lời
-  const tail = (queues.get(id) ?? Promise.resolve()).then(() => lamTiep(id)).catch((e) => console.error("[siêu âm] lỗi làm tiếp khách", id, e.message));
-  queues.set(id, tail);
+  chayNen(id, () => lamTiep(id));
   return true;
 }
 // Xóa thư mục việc: cũ hơn 7 ngày, hoặc của khách xin xóa dữ liệu
@@ -1309,8 +1321,7 @@ app.get("/lam-lai", (req, res) => {
   if (!s.cho.includes(ds[0])) s.cho.unshift(ds[0]);
   user(id).pausedUntil = 0;
   saveState();
-  const tail = (queues.get(id) ?? Promise.resolve()).then(() => lamTiep(id)).catch((e) => console.error("[siêu âm] lỗi làm lại khách", id, e.message));
-  queues.set(id, tail);
+  chayNen(id, () => lamTiep(id));
   console.log("[siêu âm] chủ shop cho dựng lại ảnh", ds[0]);
   res.type("text/plain; charset=utf-8").send(no(s) > 0 ? `Khách còn nợ ${no(s)} ảnh nên ảnh được xếp chờ; nhắn "đã nhận tiền" vào cuộc chat thì bot làm.` : "Đang dựng lại ảnh cho khách, khoảng 5 phút nữa bot gửi khách.");
 });
