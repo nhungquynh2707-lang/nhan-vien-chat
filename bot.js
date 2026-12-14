@@ -797,31 +797,18 @@ async function lamMot1(id, ten, mienPhi) {
     return false;
   }
   if (!mienPhi) s.lam++;
-  if (mienPhi) s.choVideo = (s.choVideo ?? []).filter((x) => x !== s.cuoi); // làm lại: chỉ gửi video bản mới
   s.cuoi = ten; // ảnh 5D gửi gần nhất: để làm lại / chỉnh
-  // Video trước/sau gửi sau khi chủ shop báo đã nhận tiền (khách không nợ thì gửi luôn)
-  (s.choVideo ??= []).push(ten);
   saveState();
-  if (no(s) <= 0) await guiVideo(id);
+  await sendFb(id, { file: path.join(d, "video.mp4"), type: "video" });
   const dau = mienPhi ? "Dạ em làm lại ảnh 5D cho mình rồi ạ 🥰" : "Dạ ảnh 5D của mình xong rồi ạ 🥰";
   if (no(s) <= 0) await sendFb(id, dau);
   else {
     await sendFb(id, `${dau} Mình chuyển khoản ${tienK(no(s))} qua mã QR dưới đây giúp em nhé` +
-      (s.cho.length ? `, shop nhận được tiền em gửi video trước sau và làm tiếp ${s.cho.length} ảnh còn lại ngay ạ!` : ", shop nhận được tiền em gửi mình video trước sau ngay ạ!") + STK);
+      (s.cho.length ? `, shop nhận được tiền em làm tiếp ${s.cho.length} ảnh còn lại ngay ạ!` : " ạ!") + STK);
     await guiQr(id);
   }
-  console.log(`[siêu âm] đã gửi khách ${id} ảnh 5D + QR (đã làm ${s.lam}, đã trả ${s.tra}, còn chờ ${s.cho.length})`);
+  console.log(`[siêu âm] đã gửi khách ${id} ảnh 5D + video + QR (đã làm ${s.lam}, đã trả ${s.tra}, còn chờ ${s.cho.length})`);
   return true;
-}
-// Gửi video trước/sau của n ảnh đầu đang chờ (n = 0: hết)
-async function guiVideo(id, n = 0) {
-  const s = sa(user(id)), ds = (s.choVideo ??= []).splice(0, n || s.choVideo.length);
-  saveState();
-  for (const ten of ds) {
-    const f = path.join(SA_DIR, ten, "video.mp4");
-    if (fs.existsSync(f)) await sendFb(id, { file: f, type: "video" });
-  }
-  if (ds.length) console.log(`[siêu âm] đã gửi khách ${id} ${ds.length} video trước/sau`);
 }
 // Làm các ảnh đang chờ khi khách hết nợ. null = có ảnh không gửi được (bot đã tạm dừng)
 async function lamTiep(id) {
@@ -917,7 +904,7 @@ function daNhanTien(id, text) {
   saveState();
   console.log(`[siêu âm] chủ shop báo đã nhận tiền ${n || "hết"} ảnh của khách ${id}: đã làm ${s.lam}, đã trả ${s.tra}, chờ làm ${s.cho.length}`);
   // Xếp vào hàng của khách: không chạy song song với lượt trả lời
-  chayNen(id, async () => { await guiVideo(id, n); await lamTiep(id); });
+  chayNen(id, () => lamTiep(id));
   return true;
 }
 // Xóa thư mục việc: cũ hơn 7 ngày, hoặc của khách xin xóa dữ liệu
