@@ -248,14 +248,14 @@ const TOOLS = [
   },
   {
     name: "dung_sieu_am",
-    description: "Dựng ảnh siêu âm 5D từ ảnh siêu âm 3D/4D khách VỪA gửi, hoặc làm lại / chỉnh ảnh 5D vừa gửi. Hệ thống tự gửi khách ảnh 5D, video trước/sau, lời xin tiền và mã QR (khách còn nợ tiền ảnh trước thì chỉ lưu ảnh và xin tiền). CHỈ gọi với ảnh siêu âm thai (nền tối, hình em bé trong bụng mẹ). KHÔNG gọi với ảnh chuyển khoản, biên lai, ảnh chụp màn hình, ảnh khác, hay ảnh đã làm rồi.",
+    description: "Dựng ảnh siêu âm 5D từ ảnh siêu âm 3D/4D khách gửi gần nhất (CHỈ gọi khi khách đã đồng ý làm), hoặc làm lại / chỉnh ảnh 5D vừa gửi. Hệ thống tự gửi khách ảnh 5D, video trước/sau, lời xin tiền và mã QR (khách còn nợ tiền ảnh trước thì chỉ lưu ảnh và xin tiền). CHỈ gọi với ảnh siêu âm thai (nền tối, hình em bé trong bụng mẹ). KHÔNG gọi với ảnh chuyển khoản, biên lai, ảnh chụp màn hình, ảnh khác, hay ảnh đã làm rồi.",
     strict: true,
     input_schema: {
       type: "object",
       additionalProperties: false,
       required: ["thu_tu_anh", "lam_lai", "yeu_cau"],
       properties: {
-        thu_tu_anh: { type: "array", items: { type: "integer" }, description: "Số thứ tự ảnh siêu âm trong tin khách vừa gửi (nhãn Ảnh 1, Ảnh 2...), ảnh rõ mặt bé nhất đứng đầu. Hệ thống chỉ làm 1 ảnh. Để trống khi lam_lai hoặc yeu_cau." },
+        thu_tu_anh: { type: "array", items: { type: "integer" }, description: "Số thứ tự ảnh siêu âm trong tin có ảnh gần nhất của khách (nhãn Ảnh 1, Ảnh 2...), ảnh rõ mặt bé nhất đứng đầu. Hệ thống chỉ làm 1 ảnh. Để trống khi lam_lai hoặc yeu_cau." },
         lam_lai: { type: "boolean", description: "true: khách chê ảnh 5D vừa gửi, dựng lại ảnh đó (miễn phí 1 lần)" },
         yeu_cau: { type: "string", description: "Khách xin chỉnh ảnh 5D vừa gửi (vd: bé mở mắt, cười): ghi yêu cầu, hệ thống dựng bản mới tính thêm 40k. Không có thì để trống." },
       },

@@ -16,7 +16,7 @@ const md5 = (f) => crypto.createHash("md5").update(fs.readFileSync(f)).digest("h
 const cho = async (dk, ms) => { for (let t = 0; t < ms && !dk(); t += 500) await wait(500); };
 
 const tra = (content, stop_reason = "end_turn") => ({ body: { id: "msg_1", type: "message", role: "assistant", model: "gia", content, stop_reason, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } });
-let che = 0, vung = 0, gemini = 0, geminiDung = true, cham = 0, chamBan = 1, tools = null;
+let hoiTruoc = false, che = 0, vung = 0, gemini = 0, geminiDung = true, cham = 0, chamBan = 1, tools = null;
 const gui = []; // tin bot gửi khách
 const fb = (q, body) => {
   if (q.url.startsWith("/v1beta/models/")) {
@@ -38,6 +38,8 @@ const fb = (q, body) => {
     if (chu.includes("làm lại đi")) return goi({ lam_lai: true });
     if (chu.includes("cho bé cười")) return goi({ yeu_cau: "bé cười" });
     const soAnh = khoi.filter((k) => k.type === "image").length;
+    if (hoiTruoc && soAnh) return tra([{ type: "text", text: "Dạ mình đồng ý thì nhắn em ok để em làm luôn nhé" }]);
+    if (chu.trim().endsWith("ok")) return goi({ thu_tu_anh: [1] });
     if (soAnh) return tra([...(chu.includes("khách còn nợ") ? [] : []),
       { type: "tool_use", id: "tu_" + Math.random().toString(36).slice(2), name: "dung_sieu_am", input: { thu_tu_anh: [...Array(soAnh).keys()].map((i) => i + 1), lam_lai: false, yeu_cau: "" } }], "tool_use");
     // Claude thật được dặn gửi nguyên văn đoạn <<< >>> đầu tiên của kịch bản: giả bằng cách chép đúng đoạn đó
@@ -166,6 +168,16 @@ fs.copyFileSync(path.join(v1, "video.mp4"), path.join(vol, "mau-sieu-am", "1.mp4
 await b.khach("G", "có mẫu không");
 await cho(() => cua("G").some((g) => g.loai === "video"), 20000);
 ok(tom(cua("G")).endsWith("chữ | video:1.mp4") && !cua("G").some((g) => /GỬI MẪU/.test(g.text || "")), "khách hỏi mẫu: gửi chữ rồi video mẫu – " + tom(cua("G")));
+// Hỏi trước: khách gửi ảnh thì chưa dựng; khách nhắn "ok" thì dựng đúng ảnh vừa gửi ở tin trước
+hoiTruoc = true;
+const gH = gemini;
+await b.anh("H", anh1);
+await cho(() => cua("H").length, 30000);
+await wait(3000);
+ok(gemini === gH && !viec("H").length && tom(cua("H")) === "chữ", "gửi ảnh: bot chỉ hỏi, chưa dựng – " + tom(cua("H")));
+await b.khach("H", "ok");
+await cho(() => cua("H").some((g) => g.loai === "video"), 60000);
+ok(viec("H").length === 1 && cua("H").some((g) => g.loai === "image" && g.tep === "sau.jpg"), "khách ok: dựng ảnh vừa gửi – " + tom(cua("H")));
 const log = b.log();
 b.tat();
 ok(/đã nhận tiền 2 ảnh của khách C/.test(log) && /đã nhận tiền hết ảnh của khách C/.test(log), "đọc số tiền 80.000đ = 2 ảnh; không ghi số = trả hết");
