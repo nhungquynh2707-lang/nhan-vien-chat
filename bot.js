@@ -574,7 +574,7 @@ const banGemini = (png, them) => gemini("gemini-3.1-flash-image", png, them).cat
 const SA_CHAM = `Bạn kiểm tra ảnh trước khi gửi khách. ẢNH GỐC là ảnh siêu âm 3D/4D khách gửi; mỗi BẢN là ảnh siêu âm 5D dựng lại từ ảnh gốc. Một bản ĐẠT khi đủ cả 4 điều:
 1. Không thêm thứ không có trong ảnh gốc: chỉ có bàn tay, cánh tay ở chỗ ảnh gốc có bàn tay hoặc khối cạnh mặt; không thêm tóc, đồ vật; không thêm hay đổi chữ, số trên màn hình (bịa chữ mới là KHÔNG ĐẠT).
 2. Mặt bé bình thường, cân đối: không méo, không có cục u, mụn, lỗ hay mẩu thừa trên trán, mắt, má, mũi; không có ngón tay mọc ra từ mặt; bàn tay (nếu ảnh gốc có) đủ ngón và tự nhiên.
-3. Đúng hướng mặt, góc nghiêng, tư thế, vị trí và bố cục như ảnh gốc.
+3. Đúng hướng mặt, góc nghiêng, tư thế, vị trí và bố cục như ảnh gốc; giữ đúng tỉ lệ khuôn mặt: dáng mặt, vị trí và cỡ trán, mắt, mũi, miệng, má, cằm như ảnh gốc. Mặt nghiêng mà bản quay thẳng ra, mặt tròn hay nhỏ đi, mắt mũi dời chỗ là KHÔNG ĐẠT.
 4. Trông như ảnh siêu âm 5D thật trong bụng mẹ, không phải ảnh chụp em bé sơ sinh hay tranh vẽ.
 Xem kỹ từng bản. Trong các bản đạt, chọn bản đẹp và tự nhiên nhất. Không bản nào đạt thì ban = 0.`;
 async function chonBan(goc, ds, yeuCau = "") {
@@ -827,8 +827,9 @@ async function ketQua(id, s, soMoi, mo = `Dạ em nhận được ${soMoi} ảnh
     return `Khách còn nợ ${no(s)} ảnh nên CHƯA làm ảnh mới; đã lưu ảnh, đã nhắn xin tiền và gửi lại mã QR. Không nhắn thêm: trả lời đúng [KHÔNG TRẢ LỜI], trừ khi khách còn hỏi điều khác chưa được trả lời.`;
   }
   if (dangDungKhach.get(id)) return "Kĩ thuật viên đang dựng ảnh trước của khách; ảnh mới đã lưu, khách nhận và thanh toán ảnh trước xong thì làm tiếp. Nói khách ngắn gọn như vậy.";
+  await sendFb(id, "Dạ mình đợi 5 phút để em báo kĩ thuật viên siêu âm dựng ảnh cho mình nhé"); // code tự gửi, không trông vào AI (AI hay quên)
   chayNen(id, () => lamTiep(id));
-  return "Kĩ thuật viên đang dựng ảnh, khoảng 5 phút hệ thống tự gửi khách ảnh 5D, video, lời xin tiền và mã QR. Đã báo khách chờ thì không nhắn thêm: trả lời đúng [KHÔNG TRẢ LỜI]. Khách hỏi trong lúc chờ thì trả lời bình thường, ảnh đang được dựng.";
+  return "Đã nhắn khách chờ 5 phút; kĩ thuật viên đang dựng, hệ thống tự gửi ảnh 5D, video, lời xin tiền và mã QR. Không nhắn thêm: trả lời đúng [KHÔNG TRẢ LỜI], trừ khi khách còn hỏi điều khác chưa được trả lời.";
 }
 // Tin chủ shop báo đã nhận tiền: số ảnh đã trả (0 = không ghi số, coi như trả hết), null nếu không phải tin đó
 function soAnhDaTra(text = "") {

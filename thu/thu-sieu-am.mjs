@@ -36,7 +36,7 @@ const fb = (q, body) => {
     if (chu.includes("làm lại đi")) return goi({ lam_lai: true });
     if (chu.includes("cho bé cười")) return goi({ yeu_cau: "bé cười" });
     const soAnh = khoi.filter((k) => k.type === "image").length;
-    if (soAnh) return tra([...(chu.includes("khách còn nợ") ? [] : [{ type: "text", text: "Dạ mình chờ em vài phút nhé ạ" }]),
+    if (soAnh) return tra([...(chu.includes("khách còn nợ") ? [] : []),
       { type: "tool_use", id: "tu_" + Math.random().toString(36).slice(2), name: "dung_sieu_am", input: { thu_tu_anh: [...Array(soAnh).keys()].map((i) => i + 1), lam_lai: false, yeu_cau: "" } }], "tool_use");
     // Claude thật được dặn gửi nguyên văn đoạn <<< >>> đầu tiên của kịch bản: giả bằng cách chép đúng đoạn đó
     const sys = [b.system].flat().map((s) => s.text ?? s).join("\n");

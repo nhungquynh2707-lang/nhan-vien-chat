@@ -2,6 +2,8 @@ Turn this blurry 3D/4D ultrasound into a clean, premium "5D HDlive" ultrasound r
 
 KEEP FROM THE ORIGINAL: the baby's head position, face angle, size and place in the frame, the direction the baby faces, and the overall layout of the womb tissue around it. Keep the black background and all screen text, numbers and marks exactly as they are. Do not add anything that is not in the original: no new hands, arms, hair, objects or text. If there is no hand in the original, there is no hand in the result.
 
+KEEP THE FACE PROPORTIONS EXACTLY: the outline of the face and head, and the position, size and spacing of the forehead, eyes, nose, mouth, cheeks and chin stay where they are in the original. Do not turn the face toward the camera (a side or three-quarter face stays side or three-quarter), do not make the face rounder, smaller or more babyish, do not move or enlarge the eyes. Only sharpen and clean what is there.
+
 FIX THE ULTRASOUND ARTIFACTS: the original is noisy and blurry, so its blobs, lumps, melted edges, speckles and holes are scanner errors, not real anatomy. Do NOT copy them. Rebuild every unclear shape as normal, well-formed newborn anatomy:
 - The face is smooth, symmetric and well proportioned, with nothing growing on it: no lumps, knobs, bumps, warts, holes or extra pieces on the forehead, eyes, cheeks or nose.
 - Only if the original clearly has the baby's hand next to the face, that blob becomes one small, natural, relaxed baby hand resting against the face, with a normal palm and normal fingers, or blends smoothly into the cheek if it is unclear. Never leave finger-like knobs sticking out of the face.
@@ -9,6 +11,6 @@ FIX THE ULTRASOUND ARTIFACTS: the original is noisy and blurry, so its blobs, lu
 
 LOOK: the baby and the surrounding womb tissue are one soft, natural pink-salmon flesh tone (like the inside of the womb in real HDlive scans). No yellow, orange or beige. Soft, even, diffused light with gentle shadows; skin is velvety and soft-matte, not shiny, wet or plastic. A slight soft-focus dreamy finish like a high-end HDlive scan.
 
-FACE: a cute, peaceful Vietnamese baby: eyes gently closed with soft eyelid creases, small rounded nose, full soft lips, chubby cheeks, natural ear.
+FACE (within the original proportions above): a peaceful Vietnamese baby: eyes gently closed with soft eyelid creases, small rounded nose, full soft lips, chubby cheeks, natural ear.
 
 Output the same image size and framing.
