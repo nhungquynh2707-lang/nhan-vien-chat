@@ -31,8 +31,12 @@ const fb = (q, body) => {
     if (chu.startsWith("ẢNH GỐC")) { cham++; return tra([{ type: "text", text: JSON.stringify({ ly_do: "giả", ban: chamBan }) }]); }
     tools ??= b.tools.map((t) => t.name);
     if (khoi.some((k) => k.type === "tool_result")) return tra([{ type: "text", text: "[KHÔNG TRẢ LỜI]" }]);
-    if (khoi.some((k) => k.type === "image")) return tra([...(chu.includes("khách còn nợ") ? [] : [{ type: "text", text: "Dạ mình chờ em vài phút nhé ạ" }]),
-      { type: "tool_use", id: "tu_" + Math.random().toString(36).slice(2), name: "dung_sieu_am", input: { thu_tu_anh: [1] } }], "tool_use");
+    const goi = (input) => tra([{ type: "tool_use", id: "tu_" + Math.random().toString(36).slice(2), name: "dung_sieu_am", input: { thu_tu_anh: [], lam_lai: false, yeu_cau: "", ...input } }], "tool_use");
+    if (chu.includes("làm lại đi")) return goi({ lam_lai: true });
+    if (chu.includes("cho bé cười")) return goi({ yeu_cau: "bé cười" });
+    const soAnh = khoi.filter((k) => k.type === "image").length;
+    if (soAnh) return tra([...(chu.includes("khách còn nợ") ? [] : [{ type: "text", text: "Dạ mình chờ em vài phút nhé ạ" }]),
+      { type: "tool_use", id: "tu_" + Math.random().toString(36).slice(2), name: "dung_sieu_am", input: { thu_tu_anh: [...Array(soAnh).keys()].map((i) => i + 1), lam_lai: false, yeu_cau: "" } }], "tool_use");
     // Claude thật được dặn gửi nguyên văn đoạn <<< >>> đầu tiên của kịch bản: giả bằng cách chép đúng đoạn đó
     const sys = [b.system].flat().map((s) => s.text ?? s).join("\n");
     return tra([{ type: "text", text: sys.match(/<<<\n([\s\S]*?)\n>>>/)[1] }]);
@@ -93,10 +97,42 @@ await b.anh("A", anh1);
 await wait(13000);
 ok(gemini === 6 && cua("A").length === n, "gửi lại ảnh đã làm: không làm, không tính tiền lần nữa");
 
+// Chủ shop đăng ký nhận báo (sai mã thì không)
+await b.khach("CHU", "#chushop sai");
+await b.khach("CHU2", "#chushop thu");
+await wait(1500);
+ok(cua("CHU2").length === 1 && /chủ shop/.test(cua("CHU2")[0].text), "chủ shop nhắn \"#chushop <mã>\": được ghi nhận, bot không trả lời bằng AI");
+
+// Khách chê ảnh: làm lại miễn phí 1 lần, lần 2 thì chuyển chủ shop (và báo chủ shop)
+n = cua("A").length;
+await b.khach("A", "xấu quá làm lại đi");
+await cho(() => cua("A").slice(n).some((g) => g.loai === "video"), 60000);
+await wait(1500);
+ok(gemini === 9 && tom(cua("A").slice(n)) === "image:sau.jpg | video:video.mp4 | chữ | image:qr-sieu-am.png" && /làm lại/.test(cua("A").find((g, i) => i >= n && g.loai === "text")?.text) && /40k/.test(cua("A").find((g, i) => i >= n && g.loai === "text")?.text),
+  "khách chê: làm lại 1 lần, không tính thêm tiền (vẫn nợ 40k) – " + tom(cua("A").slice(n)));
+n = cua("A").length;
+await b.khach("A", "vẫn xấu làm lại đi");
+await cho(() => /tạm dừng AI\] khách A/.test(b.log()), 20000);
+await wait(1500);
+ok(gemini === 9 && /shop xem/.test(cua("A").at(-1)?.text) && cua("CHU2").some((g) => /🔔.*A/.test(g.text)) && !cua("CHU").some((g) => /🔔/.test(g.text || "")), "chê lần 2: không làm nữa, chuyển chủ shop và báo chủ shop qua Messenger");
+
+// Khách gửi nhiều ảnh một lần: chỉ làm 1 ảnh
+await b.anhs("E", [anh1, anh2]);
+await cho(() => cua("E").some((g) => g.tep === "qr-sieu-am.png"), 60000);
+ok(viec("E").length === 1 && gemini === 12 && cua("E").filter((g) => g.loai === "image" && g.tep === "sau.jpg").length === 1, "khách gửi 2 ảnh một lần: chỉ dựng 1 ảnh");
+
+// Khách xin chỉnh ảnh khi đang nợ: lưu yêu cầu, xin tiền, chưa dựng
+n = cua("E").length;
+await b.khach("E", "cho bé cười được không");
+await cho(() => cua("E").length >= n + 2, 20000);
+await wait(1000);
+ok(gemini === 12 && /yêu cầu chỉnh/.test(cua("E")[n]?.text) && viec("E").some((d) => fs.existsSync(path.join(d, "yeu-cau.txt"))), "khách xin chỉnh ảnh (đang nợ): lưu yêu cầu, xin tiền, chưa dựng");
+
 chamBan = 0;
+const g0 = gemini, c0 = cham;
 await b.anh("B", anh1);
-await cho(() => /tạm dừng AI\] khách B/.test(b.log()), 60000);
-ok(gemini === 12 && cham === 4 && !cua("B").some((g) => g.loai !== "text") && /hơi khó dựng/.test(cua("B").at(-1)?.text), "không bản nào đạt (2 lần): không gửi ảnh, nhắn khách chờ, tạm dừng bot");
+await cho(() => /gửi giúp em ảnh khác/.test(cua("B").at(-1)?.text), 60000);
+ok(gemini === g0 + 6 && cham === c0 + 2 && !cua("B").some((g) => g.loai !== "text") && !/tạm dừng AI\] khách B/.test(b.log()), "không bản nào đạt (2 lần): không gửi ảnh, nhờ khách gửi ảnh khác, không tạm dừng");
 
 await b.trang("C", "Đã nhận được tiền 80.000đ nhé");
 await b.trang("C", "da nhan tien");
@@ -105,7 +141,7 @@ await wait(1000);
 const log = b.log();
 b.tat();
 ok(/đã nhận tiền 2 ảnh của khách C/.test(log) && /đã nhận tiền hết ảnh của khách C/.test(log), "đọc số tiền 80.000đ = 2 ảnh; không ghi số = trả hết");
-ok(/tạm dừng AI\] khách C: chủ shop tự trả lời/.test(log), "tin thường của chủ shop vẫn tạm dừng bot như cũ");
+ok(/tạm dừng AI\] khách C: chủ shop tự trả lời/.test(log), "tin thường của chủ shop vẫn tạm dừng bot (2 phút)");
 console.log(log.split("\n").filter((l) => /siêu âm|tạm dừng|Lỗi|lỗi|Error/.test(l)).join("\n"));
 
 // Không bật SIEU_AM: không có công cụ
