@@ -564,11 +564,8 @@ async function gemini(model, png, them = "") {
   if (!anh) throw new Error(`${model} không trả ảnh (${r.status} ${j.candidates?.[0]?.finishReason || j.promptFeedback?.blockReason || j.error?.message || ""})`);
   return Buffer.from(anh, "base64");
 }
-// Flash đôi khi từ chối ảnh thai nhi: thử lại 1 lần bằng bản Pro
-const banGemini = (png, them) => gemini("gemini-3.1-flash-image", png, them).catch((e) => {
-  console.log("[siêu âm]", e.message, "→ thử bản Pro");
-  return gemini("gemini-3-pro-image", png, them);
-});
+// Chỉ dùng Flash (Pro đắt hơn nhiều): Flash từ chối thì vòng dựng sau thử lại Flash
+const banGemini = (png, them) => gemini("gemini-3.1-flash-image", png, them);
 
 // Không có người duyệt: Claude Opus xem ảnh gốc + các bản, chọn bản đạt (lúc thử, 4/6 bản Flash bị thêm tay, bịa chữ, cục lạ, méo mặt)
 const SA_CHAM = `Bạn kiểm tra ảnh trước khi gửi khách. ẢNH GỐC là ảnh siêu âm 3D/4D khách gửi; mỗi BẢN là ảnh siêu âm 5D dựng lại từ ảnh gốc. Một bản ĐẠT khi đủ cả 5 điều:
@@ -649,26 +646,22 @@ async function dungAnh(d) {
   if (!caAnh) await ffmpeg("-i", f("goc.png"), "-vf", `crop=${v.w}:${v.h}:${v.x}:${v.y}`, "-frames:v", "1", f("be.png"));
   const guiGemini = caAnh ? goc : fs.readFileSync(f("be.png"));
   const F = Math.max(4, Math.round(Math.min(v.w, v.h) * 0.06)); // viền mờ khi dán lại
-  for (let lan = 1; lan <= 2; lan++) { // không bản nào đạt thì dựng lại 1 lần
-    const ds = [];
-    await Promise.all([1, 2, 3].map(async (i) => {
-      try {
-        const n = f(`l${lan}-ban${i}`);
-        fs.writeFileSync(n, await banGemini(guiGemini, them));
-        if (caAnh) await ffmpeg("-i", n, "-vf", `scale=${W}:${H}:flags=lanczos`, "-frames:v", "1", n + ".png"); // co đúng kích thước ảnh gốc
-        else await ffmpeg("-i", f("goc.png"), "-i", n, "-filter_complex", // dán vùng bé đã dựng vào đúng chỗ, viền mờ dần cho liền
-          `[1]scale=${v.w}:${v.h}:flags=lanczos,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*min(1,min(min(X,Y),min(W-1-X,H-1-Y))/${F})'[be];[0]format=rgba[nen];[nen][be]overlay=${v.x}:${v.y},format=rgb24`,
-          "-frames:v", "1", n + ".png");
-        ds.push(n + ".png");
-      } catch (e) { console.log(`[siêu âm] lần ${lan} bản ${i} lỗi:`, e.message); }
-    }));
-    if (!ds.length) continue;
+  // Dựng lần lượt từng bản, đạt thì dừng (đỡ tiền Gemini): tối đa SIEU_AM_SO_BAN bản (mặc định 4)
+  const toiDa = Number(process.env.SIEU_AM_SO_BAN || 4);
+  for (let i = 1; i <= toiDa; i++) {
+    const n = f(`ban${i}`);
+    try {
+      fs.writeFileSync(n, await banGemini(guiGemini, them));
+      if (caAnh) await ffmpeg("-i", n, "-vf", `scale=${W}:${H}:flags=lanczos`, "-frames:v", "1", n + ".png"); // co đúng kích thước ảnh gốc
+      else await ffmpeg("-i", f("goc.png"), "-i", n, "-filter_complex", // dán vùng bé đã dựng vào đúng chỗ, viền mờ dần cho liền
+        `[1]scale=${v.w}:${v.h}:flags=lanczos,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*min(1,min(min(X,Y),min(W-1-X,H-1-Y))/${F})'[be];[0]format=rgba[nen];[nen][be]overlay=${v.x}:${v.y},format=rgb24`,
+        "-frames:v", "1", n + ".png");
+    } catch (e) { console.log(`[siêu âm] bản ${i} lỗi:`, e.message); continue; }
     coBan = true;
-    ds.sort();
-    const chon = await chonBan(f("goc.png"), ds, yeuCau);
-    console.log(`[siêu âm] ${path.basename(d)} lần ${lan}: ${ds.length} bản, chọn bản ${chon.ban || "nào cũng không đạt"} – ${chon.ly_do}`);
-    if (chon.ban >= 1 && chon.ban <= ds.length) {
-      fs.copyFileSync(ds[chon.ban - 1], f("sau.png")); // ảnh gửi khách = đúng ảnh "sau" trong video
+    const chon = await chonBan(f("goc.png"), [n + ".png"], yeuCau);
+    console.log(`[siêu âm] ${path.basename(d)} bản ${i}: ${chon.ban === 1 ? "ĐẠT" : "không đạt"} – ${chon.ly_do}`);
+    if (chon.ban === 1) {
+      fs.copyFileSync(n + ".png", f("sau.png")); // ảnh gửi khách = đúng ảnh "sau" trong video
       await lamVideo(d, W, H);
       return true;
     }

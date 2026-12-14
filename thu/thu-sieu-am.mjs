@@ -73,34 +73,34 @@ await b.anh("A", anh1);
 await cho(() => cua("A").at(-1)?.tep === "qr-sieu-am.png", 60000);
 ok(tom(cua("A").slice(1)) === "chữ | image:sau.jpg | video:video.mp4 | chữ | image:qr-sieu-am.png" && cua("A").every((g) => g.loai === "text" || g.meta),
   "ảnh 1: khách nhận chữ chờ + ảnh 5D + video + lời xin tiền + QR (tệp tải lên có nhãn ai-bot) – " + tom(cua("A").slice(1)));
-ok(gemini === 3 && geminiDung && cham === 1, `ảnh 1: gọi Gemini 3 bản (đúng khóa, câu lệnh, ảnh), Opus chấm 1 lần (gemini ${gemini}, chấm ${cham})`);
+ok(gemini === 1 && geminiDung && cham === 1, `ảnh 1: gọi Gemini 1 bản (đạt thì dừng) (đúng khóa, câu lệnh, ảnh), Opus chấm 1 lần (gemini ${gemini}, chấm ${cham})`);
 const v1 = viec("A")[0];
 const [w, h, dai] = execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "csv=p=0:s=,", path.join(v1, "video.mp4")]).toString().trim().split(/[,\s]+/);
 ok(w === "720" && h === "1280" && Math.abs(Number(dai) - 10) < 0.2, `video 720x1280 dài 10 giây (${w}x${h}, ${dai}s)`);
-ok(md5(path.join(v1, "sau.png")) === md5(path.join(v1, "l1-ban1.png")), "ảnh gửi khách đúng là bản Opus chọn (cũng là ảnh sau trong video)");
+ok(md5(path.join(v1, "sau.png")) === md5(path.join(v1, "ban1.png")), "ảnh gửi khách đúng là bản Opus chọn (cũng là ảnh sau trong video)");
 // Khung 25%–75% nới 3% mỗi phía = 56% mỗi chiều ảnh gốc; ảnh dán lại vẫn đúng cỡ ảnh gốc
 const kt = (f) => execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", f]).toString().trim();
 const [bw, bh] = kt(path.join(v1, "be.png")).split(",").map(Number), [gw, gh] = kt(path.join(v1, "goc.png")).split(",").map(Number);
-ok(vung === 1 && Math.abs(bw - 0.56 * gw) <= 3 && Math.abs(bh - 0.56 * gh) <= 3 && kt(path.join(v1, "l1-ban1.png")) === `${gw},${gh}`, `chỉ gửi vùng em bé cho Gemini rồi dán lại đủ khung (vùng ${bw}x${bh}, ảnh ${kt(path.join(v1, "l1-ban1.png"))})`);
+ok(vung === 1 && Math.abs(bw - 0.56 * gw) <= 3 && Math.abs(bh - 0.56 * gh) <= 3 && kt(path.join(v1, "ban1.png")) === `${gw},${gh}`, `chỉ gửi vùng em bé cho Gemini rồi dán lại đủ khung (vùng ${bw}x${bh}, ảnh ${kt(path.join(v1, "ban1.png"))})`);
 ok(cua("A").at(-2).text.includes("40k"), "lời xin tiền ảnh 1: 40k");
 
 let n = cua("A").length;
 await b.anh("A", anh2);
 await cho(() => cua("A").length >= n + 2, 20000);
 await wait(1000);
-ok(gemini === 3 && tom(cua("A").slice(n)) === "chữ | image:qr-sieu-am.png" && cua("A")[n].text.includes("40k"), "ảnh 2 khi chưa trả: không gọi Gemini, chỉ xin 40k + gửi lại QR – " + tom(cua("A").slice(n)));
+ok(gemini === 1 && tom(cua("A").slice(n)) === "chữ | image:qr-sieu-am.png" && cua("A")[n].text.includes("40k"), "ảnh 2 khi chưa trả: không gọi Gemini, chỉ xin 40k + gửi lại QR – " + tom(cua("A").slice(n)));
 ok(viec("A").length === 2, "ảnh 2 đã được tải về giữ lại ngay");
 
 n = cua("A").length;
 await b.trang("A", "đã nhận tiền 1 ảnh");
 await cho(() => cua("A").slice(n).some((g) => g.tep === "qr-sieu-am.png"), 60000);
 ok(!/tạm dừng AI\] khách A/.test(b.log()) && /chủ shop báo đã nhận tiền 1 ảnh của khách A/.test(b.log()), "chủ shop nhắn \"đã nhận tiền 1 ảnh\": bot không tạm dừng");
-ok(gemini === 6 && tom(cua("A").slice(n)) === "image:sau.jpg | video:video.mp4 | chữ | image:qr-sieu-am.png", "…và dựng, gửi ảnh 2 – " + tom(cua("A").slice(n)));
+ok(gemini === 2 && tom(cua("A").slice(n)) === "image:sau.jpg | video:video.mp4 | chữ | image:qr-sieu-am.png", "…và dựng, gửi ảnh 2 – " + tom(cua("A").slice(n)));
 
 n = cua("A").length;
 await b.anh("A", anh1);
 await wait(13000);
-ok(gemini === 6 && cua("A").length === n, "gửi lại ảnh đã làm: không làm, không tính tiền lần nữa");
+ok(gemini === 2 && cua("A").length === n, "gửi lại ảnh đã làm: không làm, không tính tiền lần nữa");
 
 // Chủ shop đăng ký nhận báo (sai mã thì không)
 await b.khach("CHU", "#chushop sai");
@@ -113,25 +113,25 @@ n = cua("A").length;
 await b.khach("A", "xấu quá làm lại đi");
 await cho(() => cua("A").slice(n).some((g) => g.loai === "video"), 60000);
 await wait(1500);
-ok(gemini === 9 && tom(cua("A").slice(n)) === "image:sau.jpg | video:video.mp4 | chữ | image:qr-sieu-am.png" && /làm lại/.test(cua("A").find((g, i) => i >= n && g.loai === "text")?.text) && /40k/.test(cua("A").find((g, i) => i >= n && g.loai === "text")?.text),
+ok(gemini === 3 && tom(cua("A").slice(n)) === "image:sau.jpg | video:video.mp4 | chữ | image:qr-sieu-am.png" && /làm lại/.test(cua("A").find((g, i) => i >= n && g.loai === "text")?.text) && /40k/.test(cua("A").find((g, i) => i >= n && g.loai === "text")?.text),
   "khách chê: làm lại 1 lần, không tính thêm tiền (vẫn nợ 40k) – " + tom(cua("A").slice(n)));
 n = cua("A").length;
 await b.khach("A", "vẫn xấu làm lại đi");
 await cho(() => /tạm dừng AI\] khách A/.test(b.log()), 20000);
 await wait(1500);
-ok(gemini === 9 && /shop xem/.test(cua("A").at(-1)?.text) && cua("CHU2").some((g) => /🔔.*A/.test(g.text)) && !cua("CHU").some((g) => /🔔/.test(g.text || "")), "chê lần 2: không làm nữa, chuyển chủ shop và báo chủ shop qua Messenger");
+ok(gemini === 3 && /shop xem/.test(cua("A").at(-1)?.text) && cua("CHU2").some((g) => /🔔.*A/.test(g.text)) && !cua("CHU").some((g) => /🔔/.test(g.text || "")), "chê lần 2: không làm nữa, chuyển chủ shop và báo chủ shop qua Messenger");
 
 // Khách gửi nhiều ảnh một lần: chỉ làm 1 ảnh
 await b.anhs("E", [anh1, anh2]);
 await cho(() => cua("E").some((g) => g.tep === "qr-sieu-am.png"), 60000);
-ok(viec("E").length === 1 && gemini === 12 && cua("E").filter((g) => g.loai === "image" && g.tep === "sau.jpg").length === 1, "khách gửi 2 ảnh một lần: chỉ dựng 1 ảnh");
+ok(viec("E").length === 1 && gemini === 4 && cua("E").filter((g) => g.loai === "image" && g.tep === "sau.jpg").length === 1, "khách gửi 2 ảnh một lần: chỉ dựng 1 ảnh");
 
 // Khách xin chỉnh ảnh khi đang nợ: lưu yêu cầu, xin tiền, chưa dựng
 n = cua("E").length;
 await b.khach("E", "cho bé cười được không");
 await cho(() => cua("E").length >= n + 2, 20000);
 await wait(1000);
-ok(gemini === 12 && /yêu cầu chỉnh/.test(cua("E")[n]?.text) && viec("E").some((d) => fs.existsSync(path.join(d, "yeu-cau.txt"))), "khách xin chỉnh ảnh (đang nợ): lưu yêu cầu, xin tiền, chưa dựng");
+ok(gemini === 4 && /yêu cầu chỉnh/.test(cua("E")[n]?.text) && viec("E").some((d) => fs.existsSync(path.join(d, "yeu-cau.txt"))), "khách xin chỉnh ảnh (đang nợ): lưu yêu cầu, xin tiền, chưa dựng");
 
 // Khách nhắn trong lúc đang dựng (bot chờ đủ 18 giây trước khi gửi): bot vẫn trả lời, rồi mới gửi ảnh
 await b.anh("F", anh1);
@@ -145,7 +145,7 @@ chamBan = 0;
 const g0 = gemini, c0 = cham;
 await b.anh("B", anh1);
 await cho(() => /gửi giúp em ảnh khác/.test(cua("B").at(-1)?.text), 60000);
-ok(gemini === g0 + 6 && cham === c0 + 2 && !cua("B").some((g) => g.loai !== "text") && !/tạm dừng AI\] khách B/.test(b.log()), "không bản nào đạt (2 lần): không gửi ảnh, nhờ khách gửi ảnh khác, không tạm dừng");
+ok(gemini === g0 + 4 && cham === c0 + 4 && !cua("B").some((g) => g.loai !== "text") && !/tạm dừng AI\] khách B/.test(b.log()), "không bản nào đạt (4 bản): không gửi ảnh, nhờ khách gửi ảnh khác, không tạm dừng");
 
 chamBan = 1;
 const lamLai = (key, khach) => fetch(`http://localhost:3996/lam-lai?key=${key}&khach=${khach}`).then((r) => r.status);
