@@ -1254,5 +1254,5 @@ app.get("/bai-hoc", (req, res) => {
 
 app.get("/", (_req, res) => res.send("Nhân viên chat đang chạy"));
 let TRANG_CUA_BOT = null;
-if (PAGE_ACCESS_TOKEN) fbApi("me?fields=id", "GET").then((d) => { TRANG_CUA_BOT = d.id || null; console.log("Trang của bot:", TRANG_CUA_BOT || "chưa rõ, nhận tin mọi trang – " + (d.error?.message || JSON.stringify(d)).slice(0, 200)); });
+if (PAGE_ACCESS_TOKEN) fbApi(`debug_token?input_token=${PAGE_ACCESS_TOKEN}`, "GET").then((d) => { TRANG_CUA_BOT = d.data?.profile_id || null; console.log("Trang của bot:", TRANG_CUA_BOT || "chưa rõ, nhận tin mọi trang – " + (d.error?.message || JSON.stringify(d)).slice(0, 200)); });
 app.listen(Number(PORT), () => console.log(`Đang chạy ở cổng ${PORT}, mô hình ${MODEL}`));
