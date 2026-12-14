@@ -2,6 +2,10 @@
 // Chạy: node --env-file=.env bot.js
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import Anthropic from "@anthropic-ai/sdk";
@@ -30,6 +34,8 @@ const SHOP_INFO = fs.readFileSync(new URL("./" + SHOP_FILE, import.meta.url), "u
 // Ảnh sản phẩm của shop thuê: ANH_FILE=anh/<shop>/anh.json dạng {"loai": {"mo_ta": "...", "anh": ["<shop>/a.jpg"]}} (đường dẫn trong anh/)
 // CHOT_TU_VIET=1: khi chốt đơn bot tự viết câu tổng đơn theo kịch bản shop (thay câu chốt cố định)
 const CHOT_TU_VIET = !!process.env.CHOT_TU_VIET;
+// SIEU_AM=1: dịch vụ dựng ảnh siêu âm 5D (xem mục "Dịch vụ dựng ảnh siêu âm 5D" bên dưới)
+const SIEU_AM = !!process.env.SIEU_AM;
 const ANH_SHOP = process.env.ANH_FILE ? JSON.parse(fs.readFileSync(new URL("./" + process.env.ANH_FILE, import.meta.url), "utf8")) : null;
 // Video hướng dẫn của từng shop (file trong anh/); shop không có ở đây thì không có công cụ gui_video
 const VIDEO = {
@@ -223,7 +229,18 @@ const TOOLS = [
       properties: { ly_do: { type: "string", description: "Lý do chuyển, ngắn gọn" } },
     },
   },
-].filter((t) => (t.name === "gui_anh" ? SHOP_FILE === "shop.txt" || !!ANH_SHOP : t.name === "gui_video" ? !!VIDEO : true));
+  {
+    name: "dung_sieu_am",
+    description: "Dựng ảnh siêu âm 5D từ ảnh siêu âm 3D/4D khách VỪA gửi. Hệ thống tự gửi khách ảnh 5D, video trước/sau, lời xin tiền và mã QR (khách còn nợ tiền ảnh trước thì chỉ lưu ảnh và xin tiền). CHỈ gọi với ảnh siêu âm thai (nền tối, hình em bé trong bụng mẹ). KHÔNG gọi với ảnh chuyển khoản, biên lai, ảnh chụp màn hình, ảnh khác, hay ảnh đã làm rồi.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["thu_tu_anh"],
+      properties: { thu_tu_anh: { type: "array", items: { type: "integer" }, description: "Số thứ tự các ảnh siêu âm trong tin khách vừa gửi, theo nhãn Ảnh 1, Ảnh 2..." } },
+    },
+  },
+].filter((t) => (t.name === "gui_anh" ? SHOP_FILE === "shop.txt" || !!ANH_SHOP : t.name === "gui_video" ? !!VIDEO : t.name === "dung_sieu_am" ? SIEU_AM : true));
 
 const vnd = (n) => n.toLocaleString("vi-VN") + "đ";
 function tinhTongDon({ items }) {
@@ -308,7 +325,8 @@ async function noiDungClaude(text) {
   const chu = text.replace(ANH_KHACH, anh.length
     ? "[Khách gửi một hình ảnh, xem ảnh bên dưới. Nếu ảnh có số điện thoại hoặc địa chỉ thì dùng như khách gõ chữ]"
     : "[Khách gửi một hình ảnh nhưng em không mở được]");
-  return [{ type: "text", text: chu }, ...anh];
+  // Siêu âm: đánh số ảnh để Claude chỉ ra ảnh nào là ảnh siêu âm (thu_tu_anh)
+  return [{ type: "text", text: chu }, ...(SIEU_AM ? anh.flatMap((a, i) => [{ type: "text", text: `Ảnh ${i + 1}:` }, a]) : anh)];
 }
 
 // ---------- Google Sheet cho chủ shop tự sửa: SHEET_URL = link Sheet (chia sẻ "Bất kỳ ai có đường liên kết" được xem) ----------
@@ -368,7 +386,9 @@ async function reply(id, customerText, sendMot = sendFb) {
       " Các mục về cách nói chuyện (xưng hô, cách trả lời, không được nói) thì làm đúng như vậy:\n" + sheet.text;
     u.ctx = [TU_HOC && state.baiHoc && "BÀI HỌC TỪ NHÂN VIÊN SHOP (bot tự rút ra từ những lần nhân viên trả lời thay bot). Làm theo khi đúng tình huống. Giá, phí ship, khuyến mãi LUÔN theo kịch bản và cập nhật của chủ shop:\n" + state.baiHoc, capNhat, u.khach && khachQuen(u.khach), ls].filter(Boolean).join("\n\n") || null;
   }
-  messages.push({ role: "user", content: await noiDungClaude(customerText) });
+  const nd = await noiDungClaude(customerText);
+  // Siêu âm: tình trạng làm/trả tiền nằm ngoài history (pause và mốc 24 giờ xóa history), báo Claude mỗi lượt
+  messages.push({ role: "user", content: SIEU_AM && u.sa ? [{ type: "text", text: tinhTrangSA(u.sa) }, ...(typeof nd === "string" ? [{ type: "text", text: nd }] : nd)] : nd });
 
   for (let step = 0; step < 5; step++) {
     const res = await client.messages.create({
@@ -426,11 +446,16 @@ async function reply(id, customerText, sendMot = sendFb) {
       return pause(id, (handoff.input?.ly_do || "khách cần người thật") + (daMua ? " (khách đã mua)" : ""), daMua ? HANDOFF_MS : PAUSE_MS);
     }
     if (text) await send(id, text);
+    const goiSA = calls.find((c) => c.name === "dung_sieu_am");
+    const kqSA = goiSA && (await dungSieuAm(id, messages, goiSA.input));
+    if (kqSA === null) return; // không có bản đạt: đã báo khách chờ và tạm dừng bot cho chủ shop xử lý
     const pending = [];
     messages.push({
       role: "user",
       content: calls.map((c) => {
         try {
+          if (c === goiSA) return { type: "tool_result", tool_use_id: c.id, content: kqSA };
+          if (c.name === "dung_sieu_am") return { type: "tool_result", tool_use_id: c.id, content: "Bỏ qua: mỗi lượt chỉ gọi một lần." };
           if (c.name === "gui_anh") {
             pending.push(...(ANH[c.input.loai] ?? []).map((f) => ({ image: `${BASE_URL}/anh/${f}` })));
             return { type: "tool_result", tool_use_id: c.id, content: "Đã gửi ảnh cho khách." };
@@ -453,22 +478,29 @@ async function reply(id, customerText, sendMot = sendFb) {
 }
 
 // ---------- Facebook Messenger ----------
-async function graph(body, guiLai = false) {
+// file: tải tệp trên máy lên kèm tin (ảnh siêu âm của khách không để link công khai). Trả true nếu gửi được.
+async function graph(body, guiLai = false, file) {
   const base = process.env.GRAPH_URL || "https://graph.facebook.com"; // GRAPH_URL chỉ dùng khi chạy thử
-  const r = await fetch(`${base}/${GRAPH_VERSION}/me/messages?access_token=${PAGE_ACCESS_TOKEN}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  let opt = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  if (file) {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(body)) fd.append(k, typeof v === "string" ? v : JSON.stringify(v));
+    fd.append("filedata", new Blob([fs.readFileSync(file)], { type: file.endsWith(".mp4") ? "video/mp4" : "image/png" }), path.basename(file));
+    opt = { method: "POST", body: fd };
+  }
+  const r = await fetch(`${base}/${GRAPH_VERSION}/me/messages?access_token=${PAGE_ACCESS_TOKEN}`, opt);
   if (!r.ok) {
     const loi = await r.text();
     // 2018300: ứng dụng khác (tin tự động) đang giữ cuộc chat → giành lại rồi gửi lại một lần (trả lại sau lượt trả lời)
-    if (!guiLai && loi.includes("2018300") && body.recipient?.id && (await layQuyen(body.recipient.id))) return graph(body, true);
+    if (!guiLai && loi.includes("2018300") && body.recipient?.id && (await layQuyen(body.recipient.id))) return graph(body, true, file);
     console.error("Lỗi gửi tin Facebook:", r.status, loi);
+    return false;
   }
-  else if (body.message) console.log("[đã gửi] tin cho khách", body.recipient.id);
+  if (body.message) console.log("[đã gửi] tin cho khách", body.recipient.id);
+  return true;
 }
 async function sendFb(id, text) {
+  if (text.file) return graph({ recipient: { id }, messaging_type: "RESPONSE", message: { attachment: { type: text.type, payload: { is_reusable: false } }, metadata: BOT_TAG } }, false, text.file);
   if (text.image || text.video) {
     const type = text.video ? "video" : "image";
     return graph({ recipient: { id }, messaging_type: "RESPONSE", message: { attachment: { type, payload: { url: text[type], is_reusable: true } }, metadata: BOT_TAG } });
@@ -479,6 +511,218 @@ async function sendFb(id, text) {
   }
 }
 const typing = (id) => graph({ recipient: { id }, sender_action: "typing_on" });
+
+// ---------- Dịch vụ dựng ảnh siêu âm 5D (SIEU_AM=1, cần GEMINI_API_KEY và ffmpeg) ----------
+// Khách gửi ảnh siêu âm 3D/4D → Gemini Flash dựng 3 bản → Claude Opus chọn bản đạt → tự gửi khách ảnh 5D + video trước/sau + mã QR.
+// Trả tiền sau: nợ = số ảnh đã làm − số ảnh đã trả; còn nợ thì chỉ lưu ảnh mới và xin tiền.
+// Chủ shop nhắn vào cuộc chat "đã nhận tiền 2 ảnh" (hoặc "đã nhận 80k") thì bot cộng tiền rồi làm tiếp ảnh đang chờ.
+const GIA_ANH = 40000;
+const SA_DIR = path.join(VOL || os.tmpdir(), "sieu-am"); // ảnh y tế: chỉ lưu trên Volume, không có link công khai, xóa sau 7 ngày
+const QR_FILE = path.join(VOL || os.tmpdir(), "qr-sieu-am.png"); // có số tài khoản nên không để trong repo công khai: tải lên ở /qr
+// Repo công khai nên ai cũng đọc được câu lệnh này; muốn giữ riêng thì đặt biến SIEU_AM_PROMPT
+const SA_PROMPT = process.env.SIEU_AM_PROMPT || fs.readFileSync(new URL("./sieu-am/prompt.txt", import.meta.url), "utf8");
+const ffmpeg = (...a) => promisify(execFile)("ffmpeg", ["-v", "error", "-y", ...a], { maxBuffer: 1e7 });
+const sa = (u) => (u.sa ??= { lam: 0, tra: 0, cho: [], md5: [] });
+const no = (s) => s.lam - s.tra;
+const tienK = (n) => `${(n * GIA_ANH) / 1000}k`;
+const tinhTrangSA = (s) => `(Hệ thống, khách không thấy dòng này) Dịch vụ siêu âm của khách: shop đã gửi khách ${s.lam} ảnh 5D, đã nhận tiền ${s.tra} ảnh` +
+  (no(s) > 0 ? `, khách còn nợ ${no(s)} ảnh (${tienK(no(s))})` : "") + (s.cho.length ? `, ${s.cho.length} ảnh đang chờ khách trả tiền rồi làm` : "") + ".";
+
+async function gemini(model, png) {
+  const r = await fetch(`${process.env.GEMINI_URL || "https://generativelanguage.googleapis.com"}/v1beta/models/${model}:generateContent`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY || "" },
+    body: JSON.stringify({ contents: [{ parts: [{ text: SA_PROMPT }, { inline_data: { mime_type: "image/png", data: png.toString("base64") } }] }] }),
+  });
+  const j = await r.json().catch(() => ({}));
+  const anh = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData?.data;
+  if (!anh) throw new Error(`${model} không trả ảnh (${r.status} ${j.candidates?.[0]?.finishReason || j.promptFeedback?.blockReason || j.error?.message || ""})`);
+  return Buffer.from(anh, "base64");
+}
+// Flash đôi khi từ chối ảnh thai nhi: thử lại 1 lần bằng bản Pro
+const banGemini = (png) => gemini("gemini-3.1-flash-image", png).catch((e) => {
+  console.log("[siêu âm]", e.message, "→ thử bản Pro");
+  return gemini("gemini-3-pro-image", png);
+});
+
+// Không có người duyệt: Claude Opus xem ảnh gốc + các bản, chọn bản đạt (lúc thử, 4/6 bản Flash bị thêm tay, bịa chữ, cục lạ, méo mặt)
+const SA_CHAM = `Bạn kiểm tra ảnh trước khi gửi khách. ẢNH GỐC là ảnh siêu âm 3D/4D khách gửi; mỗi BẢN là ảnh siêu âm 5D dựng lại từ ảnh gốc. Một bản ĐẠT khi đủ cả 4 điều:
+1. Không thêm thứ không có trong ảnh gốc: chỉ có bàn tay, cánh tay ở chỗ ảnh gốc có bàn tay hoặc khối cạnh mặt; không thêm tóc, đồ vật; không thêm hay đổi chữ, số trên màn hình (bịa chữ mới là KHÔNG ĐẠT).
+2. Mặt bé bình thường, cân đối: không méo, không có cục u, mụn, lỗ hay mẩu thừa trên trán, mắt, má, mũi; không có ngón tay mọc ra từ mặt; bàn tay (nếu ảnh gốc có) đủ ngón và tự nhiên.
+3. Đúng hướng mặt, góc nghiêng, tư thế, vị trí và bố cục như ảnh gốc.
+4. Trông như ảnh siêu âm 5D thật trong bụng mẹ, không phải ảnh chụp em bé sơ sinh hay tranh vẽ.
+Xem kỹ từng bản. Trong các bản đạt, chọn bản đẹp và tự nhiên nhất. Không bản nào đạt thì ban = 0.`;
+async function chonBan(goc, ds) {
+  const anh = async (p) => {
+    await ffmpeg("-i", p, "-vf", "scale='min(1024,iw)':-2", "-q:v", "3", p + ".jpg"); // ảnh nhỏ cho Claude xem
+    return { type: "image", source: { type: "base64", media_type: "image/jpeg", data: fs.readFileSync(p + ".jpg").toString("base64") } };
+  };
+  const content = [{ type: "text", text: "ẢNH GỐC:" }, await anh(goc)];
+  for (const [i, p] of ds.entries()) content.push({ type: "text", text: `BẢN ${i + 1}:` }, await anh(p));
+  content.push({ type: "text", text: SA_CHAM });
+  const res = await client.beta.messages.create({
+    model: process.env.SIEU_AM_CHON_MODEL || "claude-opus-5-5",
+    max_tokens: 16000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    output_config: { effort: "high", format: { type: "json_schema", schema: {
+      type: "object", additionalProperties: false, required: ["ly_do", "ban"],
+      properties: { ly_do: { type: "string", description: "Mỗi bản đạt hay lỗi gì, ngắn gọn" }, ban: { type: "integer", description: "Số của bản chọn gửi khách, 0 nếu không bản nào đạt" } },
+    } } },
+    messages: [{ role: "user", content }],
+  });
+  try { return JSON.parse(res.content.find((b) => b.type === "text")?.text); }
+  catch { return { ban: 0, ly_do: `không đọc được kết quả chấm (${res.stop_reason})` }; }
+}
+
+// Dựng ảnh trong thư mục việc d (có tệp "vao" = ảnh khách gửi). Trả true khi đã có sau.png (ảnh gửi khách) và video.mp4.
+async function dungAnh(d) {
+  const f = (n) => path.join(d, n);
+  // PNG cho Gemini; ảnh rộng dưới 800px thì phóng 2 lần cho rõ
+  await ffmpeg("-i", f("vao"), "-vf", "scale='if(lt(iw,800),2*iw,iw)':'if(lt(iw,800),2*ih,ih)':flags=lanczos", "-frames:v", "1", f("goc.png"));
+  const goc = fs.readFileSync(f("goc.png"));
+  const [W, H] = [goc.readUInt32BE(16), goc.readUInt32BE(20)]; // kích thước trong phần đầu tệp PNG
+  for (let lan = 1; lan <= 2; lan++) { // không bản nào đạt thì dựng lại 1 lần
+    const ds = [];
+    await Promise.all([1, 2, 3].map(async (i) => {
+      try {
+        const n = f(`l${lan}-ban${i}`);
+        fs.writeFileSync(n, await banGemini(goc));
+        await ffmpeg("-i", n, "-vf", `scale=${W}:${H}:flags=lanczos`, "-frames:v", "1", n + ".png"); // co đúng kích thước ảnh gốc
+        ds.push(n + ".png");
+      } catch (e) { console.log(`[siêu âm] lần ${lan} bản ${i} lỗi:`, e.message); }
+    }));
+    if (!ds.length) continue;
+    ds.sort();
+    const chon = await chonBan(f("goc.png"), ds);
+    console.log(`[siêu âm] ${path.basename(d)} lần ${lan}: ${ds.length} bản, chọn bản ${chon.ban || "nào cũng không đạt"} – ${chon.ly_do}`);
+    if (chon.ban >= 1 && chon.ban <= ds.length) {
+      fs.copyFileSync(ds[chon.ban - 1], f("sau.png")); // ảnh gửi khách = đúng ảnh "sau" trong video
+      await lamVideo(d, W, H);
+      return true;
+    }
+  }
+  return false;
+}
+
+// Video 720x1280: ảnh trước 6 giây + ảnh sau 8 giây, quét sang phải 4 giây; 2 dải chữ làm sẵn (Railway không có font) ngay trên/dưới ảnh
+async function lamVideo(d, W, H) {
+  const f = (n) => path.join(d, n);
+  const chu = (n) => fileURLToPath(new URL(`./sieu-am/${n}`, import.meta.url));
+  const s = Math.min(720 / W, 1280 / H), w = 2 * Math.round((W * s) / 2), h = 2 * Math.round((H * s) / 2), y = (1280 - h) / 2;
+  const [hTren, hDuoi] = ["chu-tren.png", "chu-duoi.png"].map((n) => fs.readFileSync(chu(n)).readUInt32BE(20));
+  const khung = `scale=${w}:${h}:flags=lanczos,pad=720:1280:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=30,format=yuv420p`;
+  await ffmpeg("-loop", "1", "-t", "6", "-i", f("goc.png"), "-loop", "1", "-t", "8", "-i", f("sau.png"), "-i", chu("chu-tren.png"), "-i", chu("chu-duoi.png"),
+    "-filter_complex", `[0:v]${khung}[a];[1:v]${khung}[b];[a][b]xfade=transition=wiperight:duration=4:offset=2[v];` +
+      `[v][2:v]overlay=(W-w)/2:${Math.max(0, y - hTren)}[v2];[v2][3:v]overlay=(W-w)/2:${Math.min(1280 - hDuoi, y + h)},format=yuv420p`,
+    "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", f("video.mp4"));
+}
+
+async function guiQr(id) {
+  if (fs.existsSync(QR_FILE)) return sendFb(id, { file: QR_FILE, type: "image" });
+  console.error("[siêu âm] CHƯA CÓ MÃ QR: chủ shop mở /qr?key=<VERIFY_TOKEN> để tải ảnh QR lên");
+}
+// Dựng và gửi một ảnh. false = không gửi được (đã báo khách chờ và tạm dừng bot cho chủ shop xử lý)
+async function lamMot(id, ten) {
+  const d = path.join(SA_DIR, ten), s = sa(user(id));
+  typing(id).catch(() => {});
+  const xong = await dungAnh(d).catch((e) => console.error("[siêu âm] lỗi dựng ảnh khách", id, e.message));
+  if (!xong || !(await sendFb(id, { file: path.join(d, "sau.png"), type: "image" }))) {
+    if (xong) console.error("[siêu âm] không gửi được ảnh cho khách", id);
+    else await sendFb(id, "Dạ ảnh của mình hơi khó dựng, mình chờ em thêm chút để em làm kỹ hơn nhé ạ.");
+    pause(id, `siêu âm: KHÔNG GỬI ĐƯỢC ẢNH ĐẠT, chủ shop tự xử lý ảnh ${ten}`);
+    return false;
+  }
+  s.lam++;
+  saveState();
+  await sendFb(id, { file: path.join(d, "video.mp4"), type: "video" });
+  await sendFb(id, `Dạ ảnh 5D của mình xong rồi ạ 🥰 Mình chuyển khoản ${tienK(no(s))} qua mã QR dưới đây giúp em nhé` +
+    (s.cho.length ? `, shop nhận được tiền em làm tiếp ${s.cho.length} ảnh còn lại ngay ạ!` : " ạ!"));
+  await guiQr(id);
+  console.log(`[siêu âm] đã gửi khách ${id} ảnh 5D + video + QR (đã làm ${s.lam}, đã trả ${s.tra}, còn chờ ${s.cho.length})`);
+  return true;
+}
+// Làm các ảnh đang chờ khi khách hết nợ. null = có ảnh không gửi được (bot đã tạm dừng)
+async function lamTiep(id) {
+  const s = sa(user(id));
+  let lam = 0;
+  while (no(s) <= 0 && s.cho.length) {
+    const ten = s.cho.shift();
+    saveState();
+    if (!fs.existsSync(path.join(SA_DIR, ten, "vao"))) { console.log("[siêu âm] ảnh chờ đã bị xóa:", ten); continue; }
+    if (!(await lamMot(id, ten))) return null;
+    lam++;
+  }
+  return lam;
+}
+// Công cụ dung_sieu_am. Trả lời cho Claude, hoặc null nếu bot đã tạm dừng.
+async function dungSieuAm(id, messages, input) {
+  const s = sa(user(id));
+  // Ảnh trong tin khách gần nhất có ảnh: đã tải về lúc đưa Claude xem (link ảnh Facebook hết hạn sau vài ngày)
+  const anh = messages.findLast((m) => m.role === "user" && Array.isArray(m.content) && m.content.some((b) => b.type === "image"))?.content.filter((b) => b.type === "image") ?? [];
+  const chon = [...new Set(input?.thu_tu_anh ?? [])].map((i) => anh[i - 1]).filter(Boolean);
+  const moi = [];
+  for (const b of chon) {
+    const buf = Buffer.from(b.source.data, "base64"), md5 = crypto.createHash("md5").update(buf).digest("hex");
+    if (s.md5.includes(md5)) continue; // không làm (và tính tiền) 2 lần cùng một ảnh
+    const ten = `${id}-${crypto.randomUUID()}`;
+    fs.mkdirSync(path.join(SA_DIR, ten), { recursive: true });
+    fs.writeFileSync(path.join(SA_DIR, ten, "vao"), buf);
+    s.md5 = [...s.md5, md5].slice(-100);
+    moi.push(ten);
+  }
+  if (!moi.length) return chon.length ? "Các ảnh này shop đã nhận làm rồi, không làm lại. Trả lời khách ngắn gọn." : "Không thấy ảnh siêu âm trong tin khách. Nhờ khách gửi lại ảnh siêu âm.";
+  s.cho.push(...moi);
+  saveState();
+  if (no(s) > 0) {
+    await sendFb(id, `Dạ em nhận được ${moi.length} ảnh mới của mình rồi ạ. Mình chuyển khoản ${tienK(no(s))} cho ${no(s)} ảnh trước qua mã QR dưới đây giúp em, shop nhận được tiền em làm tiếp ngay ạ!`);
+    await guiQr(id);
+    console.log(`[siêu âm] khách ${id} còn nợ ${no(s)} ảnh: lưu ${moi.length} ảnh mới, KHÔNG dựng, gửi lại QR`);
+    return `Khách còn nợ ${no(s)} ảnh nên CHƯA làm ảnh mới; đã lưu ảnh, đã nhắn xin tiền và gửi lại mã QR. Không nhắn thêm: trả lời đúng [KHÔNG TRẢ LỜI], trừ khi khách còn hỏi điều khác chưa được trả lời.`;
+  }
+  const lam = await lamTiep(id);
+  if (lam === null) return null;
+  return `Đã gửi khách ${lam} ảnh 5D kèm video, lời xin tiền và mã QR.${s.cho.length ? ` Còn ${s.cho.length} ảnh chờ khách trả tiền rồi làm.` : ""} Không nhắn thêm: trả lời đúng [KHÔNG TRẢ LỜI], trừ khi khách còn hỏi điều khác chưa được trả lời.`;
+}
+// Tin chủ shop báo đã nhận tiền: số ảnh đã trả (0 = không ghi số, coi như trả hết), null nếu không phải tin đó
+function soAnhDaTra(text = "") {
+  if (!/(đã|da)\s+(nhận|nhan)\s+((được|duoc|đủ|du)\s+)?(tiền|tien|ck|chuyển khoản|chuyen khoan)/iu.test(text)) return null;
+  const anh = text.match(/(\d+)\s*(ảnh|anh|tấm|tam)/iu);
+  if (anh) return Number(anh[1]);
+  const tien = text.match(/(\d[\d.,]*)\s*(k|nghìn|ngàn|nghin|ngan)?/iu);
+  if (!tien) return 0;
+  let v = Number(tien[1].replace(/[.,]/g, ""));
+  if (tien[2] || v < 1000) v *= 1000; // "80k", "80 nghìn", "80"
+  return Math.max(1, Math.round(v / GIA_ANH));
+}
+// Tin echo của trang không có nhãn AI. true = tin "đã nhận tiền" (KHÔNG tạm dừng bot), làm tiếp ảnh đang chờ.
+function daNhanTien(id, text) {
+  const n = SIEU_AM ? soAnhDaTra(text) : null;
+  if (n === null) return false;
+  const s = sa(user(id));
+  s.tra = n ? s.tra + n : Math.max(s.tra, s.lam);
+  saveState();
+  console.log(`[siêu âm] chủ shop báo đã nhận tiền ${n || "hết"} ảnh của khách ${id}: đã làm ${s.lam}, đã trả ${s.tra}, chờ làm ${s.cho.length}`);
+  // Xếp vào hàng của khách: không chạy song song với lượt trả lời
+  const tail = (queues.get(id) ?? Promise.resolve()).then(() => lamTiep(id)).catch((e) => console.error("[siêu âm] lỗi làm tiếp khách", id, e.message));
+  queues.set(id, tail);
+  return true;
+}
+// Xóa thư mục việc: cũ hơn 7 ngày, hoặc của khách xin xóa dữ liệu
+function xoaViec(chon) {
+  for (const n of fs.existsSync(SA_DIR) ? fs.readdirSync(SA_DIR) : []) {
+    const p = path.join(SA_DIR, n);
+    if (chon(n, fs.statSync(p).mtimeMs)) fs.rmSync(p, { recursive: true, force: true });
+  }
+}
+if (SIEU_AM) {
+  const donCu = () => xoaViec((_n, luc) => Date.now() - luc > 7 * 864e5);
+  donCu();
+  setInterval(donCu, 864e5);
+  if (!process.env.GEMINI_API_KEY) console.error("[siêu âm] THIẾU biến GEMINI_API_KEY");
+  ffmpeg("-version").then(() => console.log("[siêu âm] bật; ffmpeg chạy được;", fs.existsSync(QR_FILE) ? "đã có mã QR" : "CHƯA CÓ mã QR (mở /qr)"))
+    .catch((e) => console.error("[siêu âm] KHÔNG chạy được ffmpeg:", e.message));
+}
 
 // Gom tin nhắn liên tiếp và xử lý lần lượt từng khách
 const buffers = new Map();
@@ -515,6 +759,7 @@ async function handle(id, text) {
     // Đúng như trang /xoa-du-lieu hứa: xóa mọi thứ đã lưu về khách này
     delete state.users[id];
     state.hocTap = (state.hocTap || []).filter((c) => c.id !== id);
+    if (SIEU_AM) xoaViec((n) => n.startsWith(id + "-")); // ảnh siêu âm của khách
     saveState();
     console.log("[xóa dữ liệu] khách", id);
     return sendFb(id, "Dạ em đã xóa toàn bộ dữ liệu bên em lưu về anh/chị (lịch sử trò chuyện, số điện thoại, địa chỉ) ạ.");
@@ -585,7 +830,7 @@ app.post("/webhook", (req, res) => {
       const msg = ev.message;
       if (msg?.is_echo) {
         // Tin do fanpage gửi. Không có nhãn của AI = người thật đang trả lời khách
-        if (msg.metadata !== BOT_TAG && nguoiThat(ev.recipient.id, msg.app_id)) nvTraLoi(ev.recipient.id, "chủ shop tự trả lời", msg.text);
+        if (msg.metadata !== BOT_TAG && !daNhanTien(ev.recipient.id, msg.text) && nguoiThat(ev.recipient.id, msg.app_id)) nvTraLoi(ev.recipient.id, "chủ shop tự trả lời", msg.text);
         continue;
       }
       const id = ev.sender?.id;
@@ -600,7 +845,7 @@ app.post("/webhook", (req, res) => {
       const msg = ev.message;
       if (!msg) continue;
       // Nhân viên trả lời qua Sapo (tin do trang gửi, không có nhãn AI): AI nhường khách này
-      if (msg.is_echo) { if (msg.metadata !== BOT_TAG && nguoiThat(ev.recipient.id, msg.app_id)) nvTraLoi(ev.recipient.id, `ứng dụng ${msg.app_id} trả lời khách`, msg.text); continue; }
+      if (msg.is_echo) { if (msg.metadata !== BOT_TAG && !daNhanTien(ev.recipient.id, msg.text) && nguoiThat(ev.recipient.id, msg.app_id)) nvTraLoi(ev.recipient.id, `ứng dụng ${msg.app_id} trả lời khách`, msg.text); continue; }
       // Chỉ giành khi bật GIANH_QUYEN=1, để khách thường vẫn do Sapo trả lời
       if (ev.sender?.id) { user(ev.sender.id).khachNhanLuc = Date.now(); ghiGan(ev.sender.id, "khach", msg.text); }
       if (!process.env.GIANH_QUYEN || !ev.sender?.id || user(ev.sender.id).pausedUntil > Date.now()) continue;
@@ -916,7 +1161,28 @@ app.get("/phan-tich", (req, res) => {
 });
 
 const okKey = (k) => typeof k === "string" && k === VERIFY_TOKEN;
-app.get("/thu", (req, res) => (okKey(req.query.key) ? res.send(TEST_PAGE) : res.sendStatus(403)));
+// ---------- Mã QR chuyển khoản của dịch vụ siêu âm: chủ shop tự mở /qr?key=<VERIFY_TOKEN> và chọn ảnh QR ----------
+app.get("/qr", (req, res) => {
+  if (!okKey(req.query.key)) return res.sendStatus(403);
+  if (req.query.xem) return fs.existsSync(QR_FILE) ? res.sendFile(QR_FILE) : res.sendStatus(404);
+  res.type("html").send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mã QR chuyển khoản</title><body style="font:16px system-ui;max-width:480px;margin:0 auto;padding:16px"><h3>Mã QR chuyển khoản (dịch vụ siêu âm)</h3>
+${fs.existsSync(QR_FILE) ? `<p>Bot đang gửi khách mã này:</p><img src="?key=${encodeURIComponent(req.query.key)}&xem=1" style="max-width:100%">` : "<p>Chưa có mã QR.</p>"}
+<p>Chọn ảnh QR mới:</p><input type="file" accept="image/*" id="f"><p id="t"></p>
+<script>f.onchange=async()=>{t.textContent="Đang tải lên...";const r=await fetch(location.href,{method:"POST",headers:{"content-type":f.files[0].type||"image/png"},body:f.files[0]});t.textContent=r.ok?"Đã lưu. Tải lại trang để xem.":"Lỗi: "+await r.text()}</script>`);
+});
+app.post("/qr", express.raw({ type: "image/*", limit: "10mb" }), async (req, res) => {
+  if (!okKey(req.query.key)) return res.sendStatus(403);
+  if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).send("Chưa chọn ảnh");
+  const tam = QR_FILE + ".tam";
+  fs.writeFileSync(tam, req.body);
+  try {
+    await ffmpeg("-i", tam, "-frames:v", "1", QR_FILE); // đổi sang PNG, đồng thời kiểm tra đúng là ảnh
+    console.log("[siêu âm] đã lưu mã QR mới");
+    res.send("ok");
+  } catch { res.status(400).send("Không đọc được ảnh"); } finally { fs.rmSync(tam, { force: true }); }
+});
+app.get("/thu",(req, res) => (okKey(req.query.key) ? res.send(TEST_PAGE) : res.sendStatus(403)));
 app.post("/thu", async (req, res) => {
   const { key, id, text, quay } = req.body || {};
   if (!okKey(key) || !id || !text) return res.sendStatus(403);

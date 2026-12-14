@@ -1,0 +1,119 @@
+// SIEU_AM=1: tin đầu có 2 dòng giá; ảnh 1 → khách nhận chữ + ảnh 5D + video + QR; ảnh 2 khi chưa trả → không gọi Gemini, chỉ xin tiền;
+// chủ shop nhắn "đã nhận tiền 1 ảnh" → bot không tạm dừng và dựng ảnh 2; không bản nào đạt → không gửi ảnh; không bật SIEU_AM → không có công cụ.
+// Giả Claude (ANTHROPIC_BASE_URL), Gemini (GEMINI_URL), Facebook (GRAPH_URL) trên cùng máy chủ giả. Cần ffmpeg và ffprobe trên máy.
+import { execFileSync } from "child_process";
+import crypto from "crypto";
+import fs from "fs";
+import os from "os";
+import path from "path";
+import { chayBot, wait, ok } from "./chung.mjs";
+
+const vol = fs.mkdtempSync(path.join(os.tmpdir(), "thu-sieu-am-"));
+const png = path.join(vol, "gia.png");
+execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=pink:s=640x480", "-frames:v", "1", png]);
+const PNG64 = fs.readFileSync(png).toString("base64");
+const md5 = (f) => crypto.createHash("md5").update(fs.readFileSync(f)).digest("hex");
+const cho = async (dk, ms) => { for (let t = 0; t < ms && !dk(); t += 500) await wait(500); };
+
+const tra = (content, stop_reason = "end_turn") => ({ body: { id: "msg_1", type: "message", role: "assistant", model: "gia", content, stop_reason, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } });
+let gemini = 0, geminiDung = true, cham = 0, chamBan = 1, tools = null;
+const gui = []; // tin bot gửi khách
+const fb = (q, body) => {
+  if (q.url.startsWith("/v1beta/models/")) {
+    gemini++;
+    geminiDung &&= q.headers["x-goog-api-key"] === "gia" && body.includes("inline_data") && body.includes("5D HDlive");
+    return { body: { candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/png", data: PNG64 } }] } }] } };
+  }
+  if (q.url.startsWith("/v1/messages")) {
+    const b = JSON.parse(body);
+    const khoi = [b.messages.at(-1).content].flat().map((k) => (typeof k === "string" ? { type: "text", text: k } : k));
+    const chu = khoi.filter((k) => k.type === "text").map((k) => k.text).join("\n");
+    if (chu.startsWith("ẢNH GỐC")) { cham++; return tra([{ type: "text", text: JSON.stringify({ ly_do: "giả", ban: chamBan }) }]); }
+    tools ??= b.tools.map((t) => t.name);
+    if (khoi.some((k) => k.type === "tool_result")) return tra([{ type: "text", text: "[KHÔNG TRẢ LỜI]" }]);
+    if (khoi.some((k) => k.type === "image")) return tra([...(chu.includes("khách còn nợ") ? [] : [{ type: "text", text: "Dạ mình chờ em vài phút nhé ạ" }]),
+      { type: "tool_use", id: "tu_" + Math.random().toString(36).slice(2), name: "dung_sieu_am", input: { thu_tu_anh: [1] } }], "tool_use");
+    // Claude thật được dặn gửi nguyên văn đoạn <<< >>> đầu tiên của kịch bản: giả bằng cách chép đúng đoạn đó
+    const sys = [b.system].flat().map((s) => s.text ?? s).join("\n");
+    return tra([{ type: "text", text: sys.match(/<<<\n([\s\S]*?)\n>>>/)[1] }]);
+  }
+  if (q.url.includes("/me/messages")) {
+    if ((q.headers["content-type"] || "").startsWith("multipart")) {
+      gui.push({ to: JSON.parse(body.match(/name="recipient"\r\n\r\n(.*)\r\n/)[1]).id, loai: body.match(/"type":"(image|video)"/)[1], tep: body.match(/filename="([^"]+)"/)[1], meta: body.includes('"metadata":"ai-bot"') });
+    } else {
+      const j = JSON.parse(body);
+      if (j.message?.text) gui.push({ to: j.recipient.id, loai: "text", text: j.message.text });
+    }
+  }
+  return {};
+};
+
+const b = await chayBot({ port: 3996, fbPort: 3986, fb, env: { SIEU_AM: "1", SHOP_FILE: "shop-sieuam.txt", ANTHROPIC_BASE_URL: "http://localhost:3986",
+  GEMINI_URL: "http://localhost:3986", GEMINI_API_KEY: "gia", RAILWAY_VOLUME_MOUNT_PATH: vol } });
+const anh1 = "http://localhost:3996/anh/tren-tay-1.jpg", anh2 = "http://localhost:3996/anh/be-doi.jpg";
+const cua = (id) => gui.filter((g) => g.to === id);
+const tom = (ds) => ds.map((g) => (g.loai === "text" ? "chữ" : `${g.loai}:${g.tep}`)).join(" | ");
+const viec = (id) => fs.readdirSync(path.join(vol, "sieu-am")).filter((n) => n.startsWith(id + "-")).map((n) => path.join(vol, "sieu-am", n));
+
+const qr = (key) => fetch(`http://localhost:3996/qr?key=${key}`, { method: "POST", headers: { "content-type": "image/png" }, body: fs.readFileSync(png) }).then((r) => r.status);
+ok((await qr("sai")) === 403 && (await qr("thu")) === 200 && fs.existsSync(path.join(vol, "qr-sieu-am.png")), "trang /qr: sai mã bị chặn, đúng mã thì lưu mã QR vào Volume");
+
+await b.khach("A", "chào shop");
+await b.khach("C", "chào shop");
+await wait(12000);
+ok(cua("A").length === 1 && cua("A")[0].text.includes("👉 Giá dịch vụ là 40k 1 ảnh ạ!\n👉 Thanh toán sau khi nhận kết quả"), "tin đầu có nguyên văn 2 dòng giá");
+ok(tools.includes("dung_sieu_am"), "bật SIEU_AM: Claude có công cụ dung_sieu_am");
+
+await b.anh("A", anh1);
+await cho(() => cua("A").at(-1)?.tep === "qr-sieu-am.png", 60000);
+ok(tom(cua("A").slice(1)) === "chữ | image:sau.png | video:video.mp4 | chữ | image:qr-sieu-am.png" && cua("A").every((g) => g.loai === "text" || g.meta),
+  "ảnh 1: khách nhận chữ chờ + ảnh 5D + video + lời xin tiền + QR (tệp tải lên có nhãn ai-bot) – " + tom(cua("A").slice(1)));
+ok(gemini === 3 && geminiDung && cham === 1, `ảnh 1: gọi Gemini 3 bản (đúng khóa, câu lệnh, ảnh), Opus chấm 1 lần (gemini ${gemini}, chấm ${cham})`);
+const v1 = viec("A")[0];
+const [w, h, dai] = execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "csv=p=0:s=,", path.join(v1, "video.mp4")]).toString().trim().split(/[,\s]+/);
+ok(w === "720" && h === "1280" && Math.abs(Number(dai) - 10) < 0.2, `video 720x1280 dài 10 giây (${w}x${h}, ${dai}s)`);
+ok(md5(path.join(v1, "sau.png")) === md5(path.join(v1, "l1-ban1.png")), "ảnh gửi khách đúng là bản Opus chọn (cũng là ảnh sau trong video)");
+ok(cua("A").at(-2).text.includes("40k"), "lời xin tiền ảnh 1: 40k");
+
+let n = cua("A").length;
+await b.anh("A", anh2);
+await cho(() => cua("A").length >= n + 2, 20000);
+await wait(1000);
+ok(gemini === 3 && tom(cua("A").slice(n)) === "chữ | image:qr-sieu-am.png" && cua("A")[n].text.includes("40k"), "ảnh 2 khi chưa trả: không gọi Gemini, chỉ xin 40k + gửi lại QR – " + tom(cua("A").slice(n)));
+ok(viec("A").length === 2, "ảnh 2 đã được tải về giữ lại ngay");
+
+n = cua("A").length;
+await b.trang("A", "đã nhận tiền 1 ảnh");
+await cho(() => cua("A").slice(n).some((g) => g.tep === "qr-sieu-am.png"), 60000);
+ok(!/tạm dừng AI\] khách A/.test(b.log()) && /chủ shop báo đã nhận tiền 1 ảnh của khách A/.test(b.log()), "chủ shop nhắn \"đã nhận tiền 1 ảnh\": bot không tạm dừng");
+ok(gemini === 6 && tom(cua("A").slice(n)) === "image:sau.png | video:video.mp4 | chữ | image:qr-sieu-am.png", "…và dựng, gửi ảnh 2 – " + tom(cua("A").slice(n)));
+
+n = cua("A").length;
+await b.anh("A", anh1);
+await wait(13000);
+ok(gemini === 6 && cua("A").length === n, "gửi lại ảnh đã làm: không làm, không tính tiền lần nữa");
+
+chamBan = 0;
+await b.anh("B", anh1);
+await cho(() => /tạm dừng AI\] khách B/.test(b.log()), 60000);
+ok(gemini === 12 && cham === 4 && !cua("B").some((g) => g.loai !== "text") && /hơi khó dựng/.test(cua("B").at(-1)?.text), "không bản nào đạt (2 lần): không gửi ảnh, nhắn khách chờ, tạm dừng bot");
+
+await b.trang("C", "Đã nhận được tiền 80.000đ nhé");
+await b.trang("C", "da nhan tien");
+await b.trang("C", "Dạ chị chờ em chút nhé");
+await wait(1000);
+const log = b.log();
+b.tat();
+ok(/đã nhận tiền 2 ảnh của khách C/.test(log) && /đã nhận tiền hết ảnh của khách C/.test(log), "đọc số tiền 80.000đ = 2 ảnh; không ghi số = trả hết");
+ok(/tạm dừng AI\] khách C: chủ shop tự trả lời/.test(log), "tin thường của chủ shop vẫn tạm dừng bot như cũ");
+console.log(log.split("\n").filter((l) => /siêu âm|tạm dừng|Lỗi|lỗi|Error/.test(l)).join("\n"));
+
+// Không bật SIEU_AM: không có công cụ
+let tools2 = null;
+const b2 = await chayBot({ port: 3997, fbPort: 3987, env: { ANTHROPIC_BASE_URL: "http://localhost:3987", RAILWAY_VOLUME_MOUNT_PATH: vol },
+  fb: (q, body) => (q.url.startsWith("/v1/messages") ? ((tools2 = JSON.parse(body).tools.map((t) => t.name)), tra([{ type: "text", text: "Dạ" }])) : {}) });
+await b2.khach("D", "chào shop");
+await wait(12000);
+b2.tat();
+ok(tools2 && !tools2.includes("dung_sieu_am"), "không bật SIEU_AM: không có công cụ dung_sieu_am");
+fs.rmSync(vol, { recursive: true, force: true });

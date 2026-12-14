@@ -39,6 +39,7 @@ export async function chayBot({ port, fbPort, env = {}, fb = () => ({}) }) {
     goi,
     log: () => log,
     khach: (id, text, key = "messaging") => hook(key, { sender: { id }, recipient: { id: "PAGE" }, message: { mid: id + Math.random(), text } }),
+    anh: (id, url) => hook("messaging", { sender: { id }, recipient: { id: "PAGE" }, message: { mid: id + Math.random(), attachments: [{ type: "image", payload: { url } }] } }),
     trang: (id, text, app_id, key = "messaging") => hook(key, { sender: { id: "PAGE" }, recipient: { id }, message: { mid: "e" + Math.random(), is_echo: true, app_id, text } }),
     tat: () => { bot.kill(); server.close(); fs.rmSync("state.json", { force: true }); },
   };
