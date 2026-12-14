@@ -540,6 +540,7 @@ const typing = (id) => graph({ recipient: { id }, sender_action: "typing_on" });
 // Chủ shop nhắn vào cuộc chat "đã nhận tiền 2 ảnh" (hoặc "đã nhận 80k") thì bot cộng tiền rồi làm tiếp ảnh đang chờ.
 const GIA_ANH = 40000;
 const SA_DIR = path.join(VOL || os.tmpdir(), "sieu-am"); // ảnh y tế: chỉ lưu trên Volume, không có link công khai, xóa sau 7 ngày
+const NHAC_FILE = path.join(VOL || os.tmpdir(), "nhac-sieu-am.m4a"); // nhạc nền video, chủ shop tải lên ở /nhac
 const QR_FILE = path.join(VOL || os.tmpdir(), "qr-sieu-am.png"); // có số tài khoản nên không để trong repo công khai: tải lên ở /qr
 // Repo công khai nên ai cũng đọc được câu lệnh này; muốn giữ riêng thì đặt biến SIEU_AM_PROMPT
 const SA_PROMPT = process.env.SIEU_AM_PROMPT || fs.readFileSync(new URL("./sieu-am/prompt.txt", import.meta.url), "utf8");
@@ -693,10 +694,13 @@ async function lamVideo(d, W, H) {
   const chu = (n) => fileURLToPath(new URL(`./sieu-am/${n}`, import.meta.url));
   const s = Math.min(720 / W, 1280 / H), w = 2 * Math.round((W * s) / 2), h = 2 * Math.round((H * s) / 2), y = (1280 - h) / 2;
   const [hTren, hDuoi] = ["chu-tren.png", "chu-duoi.png"].map((n) => fs.readFileSync(chu(n)).readUInt32BE(20));
+  const nhac = fs.existsSync(NHAC_FILE);
   const khung = `scale=${w}:${h}:flags=lanczos,pad=720:1280:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=30,format=yuv420p`;
   await ffmpeg("-loop", "1", "-t", "6", "-i", f("goc.png"), "-loop", "1", "-t", "8", "-i", f("sau.png"), "-i", chu("chu-tren.png"), "-i", chu("chu-duoi.png"),
+    ...(nhac ? ["-stream_loop", "-1", "-i", NHAC_FILE] : []),
     "-filter_complex", `[0:v]${khung}[a];[1:v]${khung}[b];[a][b]xfade=transition=wiperight:duration=4:offset=2[v];` +
-      `[v][2:v]overlay=(W-w)/2:${Math.max(0, y - hTren)}[v2];[v2][3:v]overlay=(W-w)/2:${Math.min(1280 - hDuoi, y + h)},format=yuv420p`,
+      `[v][2:v]overlay=(W-w)/2:${Math.max(0, y - hTren)}[v2];[v2][3:v]overlay=(W-w)/2:${Math.min(1280 - hDuoi, y + h)},format=yuv420p[ra]`, "-map", "[ra]",
+    ...(nhac ? ["-map", "4:a", "-af", "afade=t=in:d=0.5,afade=t=out:st=8.5:d=1.5", "-c:a", "aac", "-shortest"] : []),
     "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", f("video.mp4"));
 }
 
@@ -1344,6 +1348,26 @@ app.post("/qr", express.raw({ type: "image/*", limit: "10mb" }), async (req, res
     console.log("[siêu âm] đã lưu mã QR mới");
     res.send("ok");
   } catch { res.status(400).send("Không đọc được ảnh"); } finally { fs.rmSync(tam, { force: true }); }
+});
+app.get("/nhac", (req, res) => {
+  if (!okKey(req.query.key)) return res.sendStatus(403);
+  if (req.query.nghe) return fs.existsSync(NHAC_FILE) ? res.sendFile(NHAC_FILE) : res.sendStatus(404);
+  res.type("html").send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nhạc nền video</title><body style="font:16px system-ui;max-width:480px;margin:0 auto;padding:16px"><h3>Nhạc nền video trước/sau</h3>
+${fs.existsSync(NHAC_FILE) ? `<p>Video đang dùng nhạc này:</p><audio controls src="?key=${encodeURIComponent(req.query.key)}&nghe=1"></audio>` : "<p>Chưa có nhạc (video không có tiếng).</p>"}
+<p>Chọn tệp nhạc hoặc video có nhạc (mp3, m4a, mov, mp4...):</p><input type="file" accept="audio/*,video/*" id="f"><p id="t"></p>
+<script>f.onchange=async()=>{t.textContent="Đang tải lên...";const r=await fetch(location.href,{method:"POST",headers:{"content-type":"audio/mpeg"},body:f.files[0]});t.textContent=r.ok?"Đã lưu, video sau sẽ có nhạc này.":"Lỗi: "+await r.text();if(r.ok)setTimeout(()=>location.reload(),1500)}</script>`);
+});
+app.post("/nhac", express.raw({ type: "audio/*", limit: "100mb" }), async (req, res) => {
+  if (!okKey(req.query.key)) return res.sendStatus(403);
+  if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).send("Chưa chọn tệp nhạc");
+  const tam = NHAC_FILE + ".tam";
+  fs.writeFileSync(tam, req.body);
+  try {
+    await ffmpeg("-i", tam, "-vn", "-t", "30", "-c:a", "aac", "-b:a", "128k", "-f", "mp4", NHAC_FILE); // lấy 30 giây đầu, đồng thời kiểm tra đúng là nhạc
+    console.log("[siêu âm] đã lưu nhạc nền mới");
+    res.send("ok");
+  } catch { fs.rmSync(NHAC_FILE, { force: true }); res.status(400).send("Không đọc được tệp nhạc"); } finally { fs.rmSync(tam, { force: true }); }
 });
 app.get("/thu",(req, res) => (okKey(req.query.key) ? res.send(TEST_PAGE) : res.sendStatus(403)));
 app.post("/thu", async (req, res) => {
