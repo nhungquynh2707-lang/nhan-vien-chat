@@ -16,7 +16,7 @@ const md5 = (f) => crypto.createHash("md5").update(fs.readFileSync(f)).digest("h
 const cho = async (dk, ms) => { for (let t = 0; t < ms && !dk(); t += 500) await wait(500); };
 
 const tra = (content, stop_reason = "end_turn") => ({ body: { id: "msg_1", type: "message", role: "assistant", model: "gia", content, stop_reason, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } });
-let gemini = 0, geminiDung = true, cham = 0, chamBan = 1, tools = null;
+let vung = 0, gemini = 0, geminiDung = true, cham = 0, chamBan = 1, tools = null;
 const gui = []; // tin bot gửi khách
 const fb = (q, body) => {
   if (q.url.startsWith("/v1beta/models/")) {
@@ -28,6 +28,7 @@ const fb = (q, body) => {
     const b = JSON.parse(body);
     const khoi = [b.messages.at(-1).content].flat().map((k) => (typeof k === "string" ? { type: "text", text: k } : k));
     const chu = khoi.filter((k) => k.type === "text").map((k) => k.text).join("\n");
+    if (chu.startsWith("KHOANH VÙNG")) { vung++; return tra([{ type: "text", text: JSON.stringify({ trai: 0.25, tren: 0.25, phai: 0.75, duoi: 0.75 }) }]); }
     if (chu.startsWith("ẢNH GỐC")) { cham++; return tra([{ type: "text", text: JSON.stringify({ ly_do: "giả", ban: chamBan }) }]); }
     tools ??= b.tools.map((t) => t.name);
     if (khoi.some((k) => k.type === "tool_result")) return tra([{ type: "text", text: "[KHÔNG TRẢ LỜI]" }]);
@@ -52,7 +53,7 @@ const fb = (q, body) => {
   return {};
 };
 
-const b = await chayBot({ port: 3996, fbPort: 3986, fb, env: { SIEU_AM: "1", SHOP_FILE: "shop-sieuam.txt", ANTHROPIC_BASE_URL: "http://localhost:3986",
+const b = await chayBot({ port: 3996, fbPort: 3986, fb, env: { SIEU_AM: "1", SIEU_AM_CHO_PHUT: "0", SHOP_FILE: "shop-sieuam.txt", ANTHROPIC_BASE_URL: "http://localhost:3986",
   GEMINI_URL: "http://localhost:3986", GEMINI_API_KEY: "gia", RAILWAY_VOLUME_MOUNT_PATH: vol } });
 const anh1 = "http://localhost:3996/anh/tren-tay-1.jpg", anh2 = "http://localhost:3996/anh/be-doi.jpg";
 const cua = (id) => gui.filter((g) => g.to === id);
@@ -77,6 +78,10 @@ const v1 = viec("A")[0];
 const [w, h, dai] = execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "csv=p=0:s=,", path.join(v1, "video.mp4")]).toString().trim().split(/[,\s]+/);
 ok(w === "720" && h === "1280" && Math.abs(Number(dai) - 10) < 0.2, `video 720x1280 dài 10 giây (${w}x${h}, ${dai}s)`);
 ok(md5(path.join(v1, "sau.png")) === md5(path.join(v1, "l1-ban1.png")), "ảnh gửi khách đúng là bản Opus chọn (cũng là ảnh sau trong video)");
+// Khung 25%–75% nới 3% mỗi phía = 56% mỗi chiều ảnh gốc; ảnh dán lại vẫn đúng cỡ ảnh gốc
+const kt = (f) => execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", f]).toString().trim();
+const [bw, bh] = kt(path.join(v1, "be.png")).split(",").map(Number), [gw, gh] = kt(path.join(v1, "goc.png")).split(",").map(Number);
+ok(vung === 1 && Math.abs(bw - 0.56 * gw) <= 3 && Math.abs(bh - 0.56 * gh) <= 3 && kt(path.join(v1, "l1-ban1.png")) === `${gw},${gh}`, `chỉ gửi vùng em bé cho Gemini rồi dán lại đủ khung (vùng ${bw}x${bh}, ảnh ${kt(path.join(v1, "l1-ban1.png"))})`);
 ok(cua("A").at(-2).text.includes("40k"), "lời xin tiền ảnh 1: 40k");
 
 let n = cua("A").length;
@@ -133,6 +138,12 @@ const g0 = gemini, c0 = cham;
 await b.anh("B", anh1);
 await cho(() => /gửi giúp em ảnh khác/.test(cua("B").at(-1)?.text), 60000);
 ok(gemini === g0 + 6 && cham === c0 + 2 && !cua("B").some((g) => g.loai !== "text") && !/tạm dừng AI\] khách B/.test(b.log()), "không bản nào đạt (2 lần): không gửi ảnh, nhờ khách gửi ảnh khác, không tạm dừng");
+
+chamBan = 1;
+const lamLai = (key, khach) => fetch(`http://localhost:3996/lam-lai?key=${key}&khach=${khach}`).then((r) => r.status);
+ok((await lamLai("sai", "B")) === 403 && (await lamLai("thu", "khongco")) === 404 && (await lamLai("thu", "B")) === 200, "trang /lam-lai: sai mã bị chặn, khách không có ảnh báo 404");
+await cho(() => cua("B").some((g) => g.tep === "sau.jpg"), 60000);
+ok(cua("B").some((g) => g.tep === "sau.jpg") && cua("B").some((g) => g.tep === "qr-sieu-am.png"), "chủ shop mở /lam-lai: bot dựng lại ảnh gần nhất và gửi khách");
 
 await b.trang("C", "Đã nhận được tiền 80.000đ nhé");
 await b.trang("C", "da nhan tien");

@@ -599,6 +599,38 @@ async function chonBan(goc, ds, yeuCau = "") {
   catch { return { ban: 0, ly_do: `không đọc được kết quả chấm (${res.stop_reason})` }; }
 }
 
+// Opus khoanh vùng em bé (kèm mô bụng mẹ quanh bé), KHÔNG lấy chữ, số, logo, giấy tờ: chỉ vùng này gửi Gemini rồi dán lại,
+// nên chữ trên màn hình và giấy tờ giữ nguyên 100% (Gemini hay vẽ sai chữ). Trả {x,y,w,h} điểm ảnh, lỗi thì cả ảnh.
+async function vungBe(goc, W, H) {
+  const ca = { x: 0, y: 0, w: W, h: H };
+  try {
+    await ffmpeg("-i", goc, "-vf", "scale='min(1024,iw)':-2", "-q:v", "3", goc + ".vung.jpg");
+    const res = await client.beta.messages.create({
+      model: process.env.SIEU_AM_CHON_MODEL || "claude-opus-5-5",
+      max_tokens: 8000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "medium", format: { type: "json_schema", schema: {
+        type: "object", additionalProperties: false, required: ["trai", "tren", "phai", "duoi"],
+        properties: Object.fromEntries(["trai", "tren", "phai", "duoi"].map((k) => [k, { type: "number", description: "tỉ lệ 0–1 theo chiều rộng/cao ảnh" }])),
+      } } },
+      messages: [{ role: "user", content: [
+        { type: "text", text: "KHOANH VÙNG: Ảnh siêu âm thai. Cho khung chữ nhật nhỏ nhất chứa trọn em bé (mặt, đầu, tay, thân thấy được) và mô bụng mẹ sát quanh bé. Khung KHÔNG chứa chữ, số, logo, thước đo trên màn hình hay giấy tờ nếu tránh được. Trả các cạnh trái, trên, phải, dưới theo tỉ lệ 0–1." },
+        { type: "image", source: { type: "base64", media_type: "image/jpeg", data: fs.readFileSync(goc + ".vung.jpg").toString("base64") } },
+      ] }],
+    });
+    const v = JSON.parse(res.content.find((b) => b.type === "text")?.text);
+    const le = 0.03; // nới thêm 3% mỗi phía
+    const x = Math.max(0, Math.floor((v.trai - le) * W)), y = Math.max(0, Math.floor((v.tren - le) * H));
+    const w = Math.min(W, Math.ceil((v.phai + le) * W)) - x, h = Math.min(H, Math.ceil((v.duoi + le) * H)) - y;
+    if (!(w >= W * 0.15 && h >= H * 0.15)) throw new Error("khung quá nhỏ " + JSON.stringify(v));
+    return { x, y, w: w - (w % 2), h: h - (h % 2) };
+  } catch (e) {
+    console.log("[siêu âm] không khoanh được vùng em bé, gửi cả ảnh:", e.message);
+    return ca;
+  }
+}
+
 // Dựng ảnh trong thư mục việc d (có tệp "vao" = ảnh khách gửi, có thể có "yeu-cau.txt"). true = đã có sau.png và video.mp4;
 // "kho" = có bản dựng nhưng không bản nào đạt (ảnh khó); false = không dựng được bản nào (lỗi Gemini)
 async function dungAnh(d) {
@@ -610,13 +642,21 @@ async function dungAnh(d) {
   const yeuCau = fs.existsSync(f("yeu-cau.txt")) ? fs.readFileSync(f("yeu-cau.txt"), "utf8") : "";
   const them = yeuCau && `\n\nKhách yêu cầu thêm: ${yeuCau}`;
   let coBan = false;
+  const v = await vungBe(f("goc.png"), W, H);
+  const caAnh = v.w === W && v.h === H;
+  if (!caAnh) await ffmpeg("-i", f("goc.png"), "-vf", `crop=${v.w}:${v.h}:${v.x}:${v.y}`, "-frames:v", "1", f("be.png"));
+  const guiGemini = caAnh ? goc : fs.readFileSync(f("be.png"));
+  const F = Math.max(4, Math.round(Math.min(v.w, v.h) * 0.06)); // viền mờ khi dán lại
   for (let lan = 1; lan <= 2; lan++) { // không bản nào đạt thì dựng lại 1 lần
     const ds = [];
     await Promise.all([1, 2, 3].map(async (i) => {
       try {
         const n = f(`l${lan}-ban${i}`);
-        fs.writeFileSync(n, await banGemini(goc, them));
-        await ffmpeg("-i", n, "-vf", `scale=${W}:${H}:flags=lanczos`, "-frames:v", "1", n + ".png"); // co đúng kích thước ảnh gốc
+        fs.writeFileSync(n, await banGemini(guiGemini, them));
+        if (caAnh) await ffmpeg("-i", n, "-vf", `scale=${W}:${H}:flags=lanczos`, "-frames:v", "1", n + ".png"); // co đúng kích thước ảnh gốc
+        else await ffmpeg("-i", f("goc.png"), "-i", n, "-filter_complex", // dán vùng bé đã dựng vào đúng chỗ, viền mờ dần cho liền
+          `[1]scale=${v.w}:${v.h}:flags=lanczos,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*min(1,min(min(X,Y),min(W-1-X,H-1-Y))/${F})'[be];[0]format=rgba[nen];[nen][be]overlay=${v.x}:${v.y},format=rgb24`,
+          "-frames:v", "1", n + ".png");
         ds.push(n + ".png");
       } catch (e) { console.log(`[siêu âm] lần ${lan} bản ${i} lỗi:`, e.message); }
     }));
@@ -666,7 +706,7 @@ async function guiQr(id) {
 // Dựng và gửi một ảnh. true = đã gửi; "kho" = ảnh khó dựng, đã nhờ khách gửi ảnh khác;
 // false = lỗi (đã báo khách chờ, tạm dừng bot, báo chủ shop). mienPhi: làm lại, không tính tiền
 async function lamMot(id, ten, mienPhi = false) {
-  const d = path.join(SA_DIR, ten), s = sa(user(id));
+  const d = path.join(SA_DIR, ten), s = sa(user(id)), batDau = Date.now();
   typing(id).catch(() => {});
   const xong = await luotDung(id, () => dungAnh(d)).catch((e) => console.error("[siêu âm] lỗi dựng ảnh khách", id, e.message));
   // Gửi khách bản JPEG của sau.png: Facebook từ chối tải lên PNG của Gemini (lỗi 2018047)
@@ -687,6 +727,9 @@ async function lamMot(id, ten, mienPhi = false) {
     pause(id, `siêu âm: ${xong ? "KHÔNG GỬI ĐƯỢC ẢNH cho khách" : "KHÔNG DỰNG ĐƯỢC ẢNH (lỗi Gemini?)"}, chủ shop tự xử lý`);
     return false;
   }
+  // Khách được báo "đợi 5 phút để kĩ thuật viên dựng": không gửi sớm hơn SIEU_AM_CHO_PHUT phút (mặc định 5)
+  const doi = batDau + Number(process.env.SIEU_AM_CHO_PHUT ?? 5) * 60000 - Date.now();
+  if (doi > 0) await new Promise((ok) => setTimeout(ok, doi));
   if (!mienPhi) s.lam++;
   s.cuoi = ten; // ảnh 5D gửi gần nhất: để làm lại / chỉnh
   saveState();
@@ -1255,6 +1298,22 @@ app.get("/phan-tich", (req, res) => {
 
 const okKey = (k) => typeof k === "string" && k === VERIFY_TOKEN;
 // ---------- Mã QR chuyển khoản của dịch vụ siêu âm: chủ shop tự mở /qr?key=<VERIFY_TOKEN> và chọn ảnh QR ----------
+// Chủ shop cho bot dựng lại ảnh gần nhất của một khách (vd ảnh trước bị lỗi): /lam-lai?key=<VERIFY_TOKEN>&khach=<mã khách>
+app.get("/lam-lai", (req, res) => {
+  if (!okKey(req.query.key)) return res.sendStatus(403);
+  const id = String(req.query.khach || "");
+  const ds = (fs.existsSync(SA_DIR) ? fs.readdirSync(SA_DIR) : []).filter((n) => id && n.startsWith(id + "-") && fs.existsSync(path.join(SA_DIR, n, "vao")))
+    .sort((a, b) => fs.statSync(path.join(SA_DIR, b)).mtimeMs - fs.statSync(path.join(SA_DIR, a)).mtimeMs);
+  if (!ds.length) return res.status(404).send("Không thấy ảnh nào của khách này (ảnh tự xóa sau 7 ngày).");
+  const s = sa(user(id));
+  if (!s.cho.includes(ds[0])) s.cho.unshift(ds[0]);
+  user(id).pausedUntil = 0;
+  saveState();
+  const tail = (queues.get(id) ?? Promise.resolve()).then(() => lamTiep(id)).catch((e) => console.error("[siêu âm] lỗi làm lại khách", id, e.message));
+  queues.set(id, tail);
+  console.log("[siêu âm] chủ shop cho dựng lại ảnh", ds[0]);
+  res.type("text/plain; charset=utf-8").send(no(s) > 0 ? `Khách còn nợ ${no(s)} ảnh nên ảnh được xếp chờ; nhắn "đã nhận tiền" vào cuộc chat thì bot làm.` : "Đang dựng lại ảnh cho khách, khoảng 5 phút nữa bot gửi khách.");
+});
 app.get("/qr", (req, res) => {
   if (!okKey(req.query.key)) return res.sendStatus(403);
   if (req.query.xem) return fs.existsSync(QR_FILE) ? res.sendFile(QR_FILE) : res.sendStatus(404);
