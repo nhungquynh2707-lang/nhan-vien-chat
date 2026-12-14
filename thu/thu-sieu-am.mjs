@@ -16,7 +16,7 @@ const md5 = (f) => crypto.createHash("md5").update(fs.readFileSync(f)).digest("h
 const cho = async (dk, ms) => { for (let t = 0; t < ms && !dk(); t += 500) await wait(500); };
 
 const tra = (content, stop_reason = "end_turn") => ({ body: { id: "msg_1", type: "message", role: "assistant", model: "gia", content, stop_reason, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } });
-let vung = 0, gemini = 0, geminiDung = true, cham = 0, chamBan = 1, tools = null;
+let che = 0, vung = 0, gemini = 0, geminiDung = true, cham = 0, chamBan = 1, tools = null;
 const gui = []; // tin bot gửi khách
 const fb = (q, body) => {
   if (q.url.startsWith("/v1beta/models/")) {
@@ -29,6 +29,7 @@ const fb = (q, body) => {
     const khoi = [b.messages.at(-1).content].flat().map((k) => (typeof k === "string" ? { type: "text", text: k } : k));
     const chu = khoi.filter((k) => k.type === "text").map((k) => k.text).join("\n");
     if (chu.startsWith("KHOANH VÙNG")) { vung++; return tra([{ type: "text", text: JSON.stringify({ trai: 0.25, tren: 0.25, phai: 0.75, duoi: 0.75 }) }]); }
+    if (chu.startsWith("CHE THÔNG TIN")) { che++; return tra([{ type: "text", text: JSON.stringify({ vung: [{ trai: 0, tren: 0, phai: 0.5, duoi: 0.1 }] }) }]); }
     if (chu.startsWith("ẢNH GỐC")) { cham++; return tra([{ type: "text", text: JSON.stringify({ ly_do: "giả", ban: chamBan }) }]); }
     tools ??= b.tools.map((t) => t.name);
     if (khoi.some((k) => k.type === "tool_result")) return tra([{ type: "text", text: "[KHÔNG TRẢ LỜI]" }]);
@@ -72,7 +73,7 @@ ok(tools.includes("dung_sieu_am"), "bật SIEU_AM: Claude có công cụ dung_si
 
 await b.anh("A", anh1);
 await cho(() => cua("A").at(-1)?.tep === "qr-sieu-am.png", 60000);
-ok(tom(cua("A").slice(1)) === "chữ | image:sau.jpg | video:video.mp4 | chữ | image:qr-sieu-am.png" && cua("A").every((g) => g.loai === "text" || g.meta),
+ok(tom(cua("A").slice(1)) === "chữ | image:sau.jpg | chữ | image:qr-sieu-am.png" && cua("A").every((g) => g.loai === "text" || g.meta),
   "ảnh 1: khách nhận chữ chờ + ảnh 5D + video + lời xin tiền + QR (tệp tải lên có nhãn ai-bot) – " + tom(cua("A").slice(1)));
 ok(gemini === 3 && geminiDung && cham === 1, `ảnh 1: gọi Gemini 3 bản (đúng khóa, câu lệnh, ảnh), Opus chấm 1 lần (gemini ${gemini}, chấm ${cham})`);
 const v1 = viec("A")[0];
@@ -96,7 +97,7 @@ n = cua("A").length;
 await b.trang("A", "đã nhận tiền 1 ảnh");
 await cho(() => cua("A").slice(n).some((g) => g.tep === "qr-sieu-am.png"), 60000);
 ok(!/tạm dừng AI\] khách A/.test(b.log()) && /chủ shop báo đã nhận tiền 1 ảnh của khách A/.test(b.log()), "chủ shop nhắn \"đã nhận tiền 1 ảnh\": bot không tạm dừng");
-ok(gemini === 6 && tom(cua("A").slice(n)) === "image:sau.jpg | video:video.mp4 | chữ | image:qr-sieu-am.png", "…và dựng, gửi ảnh 2 – " + tom(cua("A").slice(n)));
+ok(gemini === 6 && tom(cua("A").slice(n)) === "video:video.mp4 | image:sau.jpg | chữ | image:qr-sieu-am.png", "…gửi video ảnh 1 (đã trả), rồi dựng, gửi ảnh 2 (chưa có video) – " + tom(cua("A").slice(n)));
 
 n = cua("A").length;
 await b.anh("A", anh1);
@@ -112,15 +113,20 @@ ok(cua("CHU2").length === 1 && /chủ shop/.test(cua("CHU2")[0].text), "chủ sh
 // Khách chê ảnh: làm lại miễn phí 1 lần, lần 2 thì chuyển chủ shop (và báo chủ shop)
 n = cua("A").length;
 await b.khach("A", "xấu quá làm lại đi");
-await cho(() => cua("A").slice(n).some((g) => g.loai === "video"), 60000);
+await cho(() => cua("A").slice(n).some((g) => g.tep === "qr-sieu-am.png"), 60000);
 await wait(1500);
-ok(gemini === 9 && tom(cua("A").slice(n)) === "image:sau.jpg | video:video.mp4 | chữ | image:qr-sieu-am.png" && /làm lại/.test(cua("A").find((g, i) => i >= n && g.loai === "text")?.text) && /40k/.test(cua("A").find((g, i) => i >= n && g.loai === "text")?.text),
+ok(gemini === 9 && tom(cua("A").slice(n)) === "image:sau.jpg | chữ | image:qr-sieu-am.png" && /làm lại/.test(cua("A").find((g, i) => i >= n && g.loai === "text")?.text) && /40k/.test(cua("A").find((g, i) => i >= n && g.loai === "text")?.text),
   "khách chê: làm lại 1 lần, không tính thêm tiền (vẫn nợ 40k) – " + tom(cua("A").slice(n)));
 n = cua("A").length;
 await b.khach("A", "vẫn xấu làm lại đi");
 await cho(() => /tạm dừng AI\] khách A/.test(b.log()), 20000);
 await wait(1500);
 ok(gemini === 9 && /shop xem/.test(cua("A").at(-1)?.text) && cua("CHU2").some((g) => /🔔.*A/.test(g.text)) && !cua("CHU").some((g) => /🔔/.test(g.text || "")), "chê lần 2: không làm nữa, chuyển chủ shop và báo chủ shop qua Messenger");
+n = cua("A").length;
+await b.trang("A", "đã nhận tiền");
+await cho(() => cua("A").slice(n).some((g) => g.loai === "video"), 20000);
+await wait(2000);
+ok(tom(cua("A").slice(n)) === "video:video.mp4", "chủ shop báo đã nhận tiền: gửi 1 video trước/sau (của bản làm lại) – " + tom(cua("A").slice(n)));
 
 // Khách gửi nhiều ảnh một lần: chỉ làm 1 ảnh
 await b.anhs("E", [anh1, anh2]);
@@ -158,6 +164,7 @@ await b.trang("C", "Đã nhận được tiền 80.000đ nhé");
 await b.trang("C", "da nhan tien");
 await b.trang("C", "Dạ chị chờ em chút nhé");
 await wait(1000);
+ok(che >= 1 && fs.existsSync(path.join(v1, "goc-mo.png")) && fs.existsSync(path.join(v1, "sau-mo.png")), "video dùng ảnh đã làm mờ chữ (che " + che + ")");
 // Khách hỏi mẫu: bot gửi chữ (bỏ dấu [GỬI MẪU]) rồi video mẫu chủ shop đã chọn
 fs.mkdirSync(path.join(vol, "mau-sieu-am"), { recursive: true });
 fs.copyFileSync(path.join(v1, "video.mp4"), path.join(vol, "mau-sieu-am", "1.mp4"));

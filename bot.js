@@ -643,6 +643,41 @@ async function vungBe(goc, W, H) {
   }
 }
 
+// Khung chữ lộ thông tin bệnh nhân/phòng khám (tên, mã, ngày sinh, tên phòng khám, giấy thông báo...) để làm mờ trong video
+async function vungChu(goc, W, H) {
+  try {
+    await ffmpeg("-i", goc, "-vf", "scale='min(1024,iw)':-2", "-q:v", "3", goc + ".chu.jpg");
+    const res = await client.beta.messages.create({
+      model: process.env.SIEU_AM_CHON_MODEL || "claude-opus-5-5",
+      max_tokens: 8000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "medium", format: { type: "json_schema", schema: {
+        type: "object", additionalProperties: false, required: ["vung"],
+        properties: { vung: { type: "array", items: { type: "object", additionalProperties: false, required: ["trai", "tren", "phai", "duoi"],
+          properties: Object.fromEntries(["trai", "tren", "phai", "duoi"].map((k) => [k, { type: "number", description: "tỉ lệ 0–1 theo chiều rộng/cao ảnh" }])) } } },
+      } } },
+      messages: [{ role: "user", content: [
+        { type: "text", text: "CHE THÔNG TIN: Ảnh siêu âm thai. Khoanh mọi chữ có thể lộ người hay nơi khám: tên bệnh nhân, mã bệnh nhân, ngày sinh, tuổi, ngày giờ khám, tên phòng khám hay bệnh viện, địa chỉ, số điện thoại, logo, tờ giấy hay biển có chữ của phòng khám. Mỗi dòng hay cụm chữ một khung, khung rộng hơn chữ một chút. Không khoanh em bé. Không có chữ nào như vậy thì trả mảng rỗng. Cạnh trái, trên, phải, dưới theo tỉ lệ 0–1." },
+        { type: "image", source: { type: "base64", media_type: "image/jpeg", data: fs.readFileSync(goc + ".chu.jpg").toString("base64") } },
+      ] }],
+    });
+    return JSON.parse(res.content.find((b) => b.type === "text")?.text).vung.map((v) => {
+      const x = Math.max(0, Math.floor(v.trai * W)), y = Math.max(0, Math.floor(v.tren * H));
+      return { x, y, w: Math.min(W, Math.ceil(v.phai * W)) - x, h: Math.min(H, Math.ceil(v.duoi * H)) - y };
+    }).filter((v) => v.w >= 4 && v.h >= 4);
+  } catch (e) {
+    console.log("[siêu âm] không khoanh được chữ để làm mờ:", e.message);
+    return [];
+  }
+}
+async function lamMo(vao, ra, ds) {
+  if (!ds.length) return fs.copyFileSync(vao, ra);
+  const f = [`[0]split=${ds.length + 1}[n0]${ds.map((_, i) => `[c${i}]`).join("")}`];
+  ds.forEach((v, i) => f.push(`[c${i}]crop=${v.w}:${v.h}:${v.x}:${v.y},gblur=sigma=${Math.max(3, Math.min(25, Math.round(Math.min(v.w, v.h) / 3)))}:steps=3[m${i}]`, `[n${i}][m${i}]overlay=${v.x}:${v.y}[n${i + 1}]`));
+  await ffmpeg("-i", vao, "-filter_complex", f.join(";"), "-map", `[n${ds.length}]`, "-frames:v", "1", ra);
+}
+
 // Dựng ảnh trong thư mục việc d (có tệp "vao" = ảnh khách gửi, có thể có "yeu-cau.txt"). true = đã có sau.png và video.mp4;
 // "kho" = có bản dựng nhưng không bản nào đạt (ảnh khó); false = không dựng được bản nào (lỗi Gemini)
 async function dungAnh(d) {
@@ -705,8 +740,12 @@ async function lamVideo(d, W, H) {
   const s = Math.min(720 / W, 1280 / H), w = 2 * Math.round((W * s) / 2), h = 2 * Math.round((H * s) / 2), y = (1280 - h) / 2;
   const [hTren, hDuoi] = ["chu-tren.png", "chu-duoi.png"].map((n) => fs.readFileSync(chu(n)).readUInt32BE(20));
   const nhac = fs.existsSync(NHAC_FILE);
+  const mo = await vungChu(f("goc.png"), W, H); // video có thể thành video mẫu gửi khách khác: làm mờ tên, phòng khám
+  await lamMo(f("goc.png"), f("goc-mo.png"), mo);
+  await lamMo(f("sau.png"), f("sau-mo.png"), mo);
+  if (mo.length) console.log(`[siêu âm] làm mờ ${mo.length} chỗ chữ trong video`);
   const khung = `scale=${w}:${h}:flags=lanczos,pad=720:1280:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps=30,format=yuv420p`;
-  await ffmpeg("-loop", "1", "-t", "6", "-i", f("goc.png"), "-loop", "1", "-t", "8", "-i", f("sau.png"), "-i", chu("chu-tren.png"), "-i", chu("chu-duoi.png"),
+  await ffmpeg("-loop", "1", "-t", "6", "-i", f("goc-mo.png"), "-loop", "1", "-t", "8", "-i", f("sau-mo.png"), "-i", chu("chu-tren.png"), "-i", chu("chu-duoi.png"),
     ...(nhac ? ["-stream_loop", "-1", "-i", NHAC_FILE] : []),
     "-filter_complex", `[0:v]${khung}[a];[1:v]${khung}[b];[a][b]xfade=transition=wiperight:duration=4:offset=2[v];` +
       `[v][2:v]overlay=(W-w)/2:${Math.max(0, y - hTren)}[v2];[v2][3:v]overlay=(W-w)/2:${Math.min(1280 - hDuoi, y + h)},format=yuv420p[ra]`, "-map", "[ra]",
@@ -758,18 +797,31 @@ async function lamMot1(id, ten, mienPhi) {
     return false;
   }
   if (!mienPhi) s.lam++;
+  if (mienPhi) s.choVideo = (s.choVideo ?? []).filter((x) => x !== s.cuoi); // làm lại: chỉ gửi video bản mới
   s.cuoi = ten; // ảnh 5D gửi gần nhất: để làm lại / chỉnh
+  // Video trước/sau gửi sau khi chủ shop báo đã nhận tiền (khách không nợ thì gửi luôn)
+  (s.choVideo ??= []).push(ten);
   saveState();
-  await sendFb(id, { file: path.join(d, "video.mp4"), type: "video" });
+  if (no(s) <= 0) await guiVideo(id);
   const dau = mienPhi ? "Dạ em làm lại ảnh 5D cho mình rồi ạ 🥰" : "Dạ ảnh 5D của mình xong rồi ạ 🥰";
   if (no(s) <= 0) await sendFb(id, dau);
   else {
     await sendFb(id, `${dau} Mình chuyển khoản ${tienK(no(s))} qua mã QR dưới đây giúp em nhé` +
-      (s.cho.length ? `, shop nhận được tiền em làm tiếp ${s.cho.length} ảnh còn lại ngay ạ!` : " ạ!") + STK);
+      (s.cho.length ? `, shop nhận được tiền em gửi video trước sau và làm tiếp ${s.cho.length} ảnh còn lại ngay ạ!` : ", shop nhận được tiền em gửi mình video trước sau ngay ạ!") + STK);
     await guiQr(id);
   }
-  console.log(`[siêu âm] đã gửi khách ${id} ảnh 5D + video + QR (đã làm ${s.lam}, đã trả ${s.tra}, còn chờ ${s.cho.length})`);
+  console.log(`[siêu âm] đã gửi khách ${id} ảnh 5D + QR (đã làm ${s.lam}, đã trả ${s.tra}, còn chờ ${s.cho.length})`);
   return true;
+}
+// Gửi video trước/sau của n ảnh đầu đang chờ (n = 0: hết)
+async function guiVideo(id, n = 0) {
+  const s = sa(user(id)), ds = (s.choVideo ??= []).splice(0, n || s.choVideo.length);
+  saveState();
+  for (const ten of ds) {
+    const f = path.join(SA_DIR, ten, "video.mp4");
+    if (fs.existsSync(f)) await sendFb(id, { file: f, type: "video" });
+  }
+  if (ds.length) console.log(`[siêu âm] đã gửi khách ${id} ${ds.length} video trước/sau`);
 }
 // Làm các ảnh đang chờ khi khách hết nợ. null = có ảnh không gửi được (bot đã tạm dừng)
 async function lamTiep(id) {
@@ -865,7 +917,7 @@ function daNhanTien(id, text) {
   saveState();
   console.log(`[siêu âm] chủ shop báo đã nhận tiền ${n || "hết"} ảnh của khách ${id}: đã làm ${s.lam}, đã trả ${s.tra}, chờ làm ${s.cho.length}`);
   // Xếp vào hàng của khách: không chạy song song với lượt trả lời
-  chayNen(id, () => lamTiep(id));
+  chayNen(id, async () => { await guiVideo(id, n); await lamTiep(id); });
   return true;
 }
 // Xóa thư mục việc: cũ hơn 7 ngày, hoặc của khách xin xóa dữ liệu
