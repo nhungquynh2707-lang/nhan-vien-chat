@@ -524,9 +524,11 @@ const SA_PROMPT = process.env.SIEU_AM_PROMPT || fs.readFileSync(new URL("./sieu-
 const ffmpeg = (...a) => promisify(execFile)("ffmpeg", ["-v", "error", "-y", ...a], { maxBuffer: 1e7 });
 const sa = (u) => (u.sa ??= { lam: 0, tra: 0, cho: [], md5: [] });
 const no = (s) => s.lam - s.tra;
+// SIEU_AM_STK: số tài khoản kèm lời xin tiền (đặt trên Railway, repo công khai nên không ghi vào code)
+const STK = process.env.SIEU_AM_STK ? "\n" + process.env.SIEU_AM_STK : "";
 const tienK = (n) => `${(n * GIA_ANH) / 1000}k`;
 const tinhTrangSA = (s) => `(Hệ thống, khách không thấy dòng này) Dịch vụ siêu âm của khách: shop đã gửi khách ${s.lam} ảnh 5D, đã nhận tiền ${s.tra} ảnh` +
-  (no(s) > 0 ? `, khách còn nợ ${no(s)} ảnh (${tienK(no(s))})` : "") + (s.cho.length ? `, ${s.cho.length} ảnh đang chờ khách trả tiền rồi làm` : "") + ".";
+  (no(s) > 0 ? `, khách còn nợ ${no(s)} ảnh (${tienK(no(s))})` : "") + (s.cho.length ? `, ${s.cho.length} ảnh đang chờ khách trả tiền rồi làm` : "") + "." + (STK && ` Tài khoản nhận tiền của shop: ${STK.trim()}`);
 
 async function gemini(model, png) {
   const r = await fetch(`${process.env.GEMINI_URL || "https://generativelanguage.googleapis.com"}/v1beta/models/${model}:generateContent`, {
@@ -637,7 +639,7 @@ async function lamMot(id, ten) {
   saveState();
   await sendFb(id, { file: path.join(d, "video.mp4"), type: "video" });
   await sendFb(id, `Dạ ảnh 5D của mình xong rồi ạ 🥰 Mình chuyển khoản ${tienK(no(s))} qua mã QR dưới đây giúp em nhé` +
-    (s.cho.length ? `, shop nhận được tiền em làm tiếp ${s.cho.length} ảnh còn lại ngay ạ!` : " ạ!"));
+    (s.cho.length ? `, shop nhận được tiền em làm tiếp ${s.cho.length} ảnh còn lại ngay ạ!` : " ạ!") + STK);
   await guiQr(id);
   console.log(`[siêu âm] đã gửi khách ${id} ảnh 5D + video + QR (đã làm ${s.lam}, đã trả ${s.tra}, còn chờ ${s.cho.length})`);
   return true;
@@ -675,7 +677,7 @@ async function dungSieuAm(id, messages, input) {
   s.cho.push(...moi);
   saveState();
   if (no(s) > 0) {
-    await sendFb(id, `Dạ em nhận được ${moi.length} ảnh mới của mình rồi ạ. Mình chuyển khoản ${tienK(no(s))} cho ${no(s)} ảnh trước qua mã QR dưới đây giúp em, shop nhận được tiền em làm tiếp ngay ạ!`);
+    await sendFb(id, `Dạ em nhận được ${moi.length} ảnh mới của mình rồi ạ. Mình chuyển khoản ${tienK(no(s))} cho ${no(s)} ảnh trước qua mã QR dưới đây giúp em, shop nhận được tiền em làm tiếp ngay ạ!` + STK);
     await guiQr(id);
     console.log(`[siêu âm] khách ${id} còn nợ ${no(s)} ảnh: lưu ${moi.length} ảnh mới, KHÔNG dựng, gửi lại QR`);
     return `Khách còn nợ ${no(s)} ảnh nên CHƯA làm ảnh mới; đã lưu ảnh, đã nhắn xin tiền và gửi lại mã QR. Không nhắn thêm: trả lời đúng [KHÔNG TRẢ LỜI], trừ khi khách còn hỏi điều khác chưa được trả lời.`;
