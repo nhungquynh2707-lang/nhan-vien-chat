@@ -33,6 +33,7 @@ const fb = (q, body) => {
     tools ??= b.tools.map((t) => t.name);
     if (khoi.some((k) => k.type === "tool_result")) return tra([{ type: "text", text: "[KHÔNG TRẢ LỜI]" }]);
     const goi = (input) => tra([{ type: "tool_use", id: "tu_" + Math.random().toString(36).slice(2), name: "dung_sieu_am", input: { thu_tu_anh: [], lam_lai: false, yeu_cau: "", ...input } }], "tool_use");
+    if (chu.includes("có mẫu không")) return tra([{ type: "text", text: "Dạ em gửi mình xem mẫu ạ [GỬI MẪU]" }]);
     if (chu.includes("làm lại đi")) return goi({ lam_lai: true });
     if (chu.includes("cho bé cười")) return goi({ yeu_cau: "bé cười" });
     const soAnh = khoi.filter((k) => k.type === "image").length;
@@ -157,6 +158,12 @@ await b.trang("C", "Đã nhận được tiền 80.000đ nhé");
 await b.trang("C", "da nhan tien");
 await b.trang("C", "Dạ chị chờ em chút nhé");
 await wait(1000);
+// Khách hỏi mẫu: bot gửi chữ (bỏ dấu [GỬI MẪU]) rồi video mẫu chủ shop đã chọn
+fs.mkdirSync(path.join(vol, "mau-sieu-am"), { recursive: true });
+fs.copyFileSync(path.join(v1, "video.mp4"), path.join(vol, "mau-sieu-am", "1.mp4"));
+await b.khach("G", "có mẫu không");
+await cho(() => cua("G").some((g) => g.loai === "video"), 20000);
+ok(tom(cua("G")).endsWith("chữ | video:1.mp4") && !cua("G").some((g) => /GỬI MẪU/.test(g.text || "")), "khách hỏi mẫu: gửi chữ rồi video mẫu – " + tom(cua("G")));
 const log = b.log();
 b.tat();
 ok(/đã nhận tiền 2 ảnh của khách C/.test(log) && /đã nhận tiền hết ảnh của khách C/.test(log), "đọc số tiền 80.000đ = 2 ảnh; không ghi số = trả hết");

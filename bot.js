@@ -424,6 +424,7 @@ async function reply(id, customerText, sendMot = sendFb) {
     messages.push({ role: "assistant", content: res.content });
     // bỏ dấu <<< >>> bao đoạn nguyên văn trong kịch bản: không gửi khách
     const text = res.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").replace(/^[ \t]*(<<<|>>>)[ \t]*$/gm, "").trim();
+    const coMau = text.includes("[GỬI MẪU]");
 
     if (res.stop_reason === "refusal") {
       await baoChuyen(send, id);
@@ -458,6 +459,7 @@ async function reply(id, customerText, sendMot = sendFb) {
     if (!calls.length) {
       saveState();
       if (text.includes("[KHÔNG TRẢ LỜI]")) return console.log("[im lặng] khách", id, "chỉ cảm ơn/like");
+      if (coMau) { const t = text.replace("[GỬI MẪU]", "").trim(); if (t) await send(id, t); return guiMau(id); }
       return text ? send(id, text) : baoChuyen(send, id);
     }
     const handoff = calls.find((c) => c.name === "chuyen_nhan_vien");
@@ -541,6 +543,14 @@ const typing = (id) => graph({ recipient: { id }, sender_action: "typing_on" });
 const GIA_ANH = 40000;
 const SA_DIR = path.join(VOL || os.tmpdir(), "sieu-am"); // ảnh y tế: chỉ lưu trên Volume, không có link công khai, xóa sau 7 ngày
 const NHAC_FILE = path.join(VOL || os.tmpdir(), "nhac-sieu-am.m4a"); // nhạc nền video, chủ shop tải lên ở /nhac
+const MAU_DIR = path.join(VOL || os.tmpdir(), "mau-sieu-am"); // video trước/sau mẫu chủ shop chọn ở /mau (không tự xóa)
+const dsMau = () => (fs.existsSync(MAU_DIR) ? fs.readdirSync(MAU_DIR).filter((n) => n.endsWith(".mp4")).sort() : []);
+async function guiMau(id) {
+  const ds = dsMau().slice(-3);
+  if (!ds.length) return sendFb(id, "Dạ mình gửi ảnh siêu âm của bé, em dựng thử cho mình xem nhé ạ, xong mới thanh toán ạ 🥰");
+  for (const n of ds) await sendFb(id, { file: path.join(MAU_DIR, n), type: "video" });
+  console.log("[siêu âm] đã gửi khách", id, ds.length, "video mẫu");
+}
 const QR_FILE = path.join(VOL || os.tmpdir(), "qr-sieu-am.png"); // có số tài khoản nên không để trong repo công khai: tải lên ở /qr
 // Repo công khai nên ai cũng đọc được câu lệnh này; muốn giữ riêng thì đặt biến SIEU_AM_PROMPT
 const SA_PROMPT = process.env.SIEU_AM_PROMPT || fs.readFileSync(new URL("./sieu-am/prompt.txt", import.meta.url), "utf8");
@@ -1348,6 +1358,32 @@ app.post("/qr", express.raw({ type: "image/*", limit: "10mb" }), async (req, res
     console.log("[siêu âm] đã lưu mã QR mới");
     res.send("ok");
   } catch { res.status(400).send("Không đọc được ảnh"); } finally { fs.rmSync(tam, { force: true }); }
+});
+// /mau?key=: chủ shop chọn video trước/sau đã làm để bot gửi khách hỏi xem mẫu (bot gửi 3 video mới chọn nhất)
+const tenViec = (n) => /^[\w-]+$/.test(n || "");
+app.get("/mau", (req, res) => {
+  if (!okKey(req.query.key)) return res.sendStatus(403);
+  const k = encodeURIComponent(req.query.key);
+  if (tenViec(req.query.xem)) { const f = path.join(SA_DIR, req.query.xem, "video.mp4"); return fs.existsSync(f) ? res.sendFile(f) : res.sendStatus(404); }
+  if (tenViec(req.query.mau)) { const f = path.join(MAU_DIR, req.query.mau + ".mp4"); return fs.existsSync(f) ? res.sendFile(f) : res.sendStatus(404); }
+  const viec = (fs.existsSync(SA_DIR) ? fs.readdirSync(SA_DIR) : []).filter((n) => fs.existsSync(path.join(SA_DIR, n, "video.mp4")))
+    .sort((a, b) => fs.statSync(path.join(SA_DIR, b)).mtimeMs - fs.statSync(path.join(SA_DIR, a)).mtimeMs).slice(0, 12);
+  const o = (src, nut) => `<div style="display:inline-block;margin:6px;text-align:center"><video src="${src}" controls preload="metadata" style="width:150px"></video><br>${nut}</div>`;
+  const nut = (q, chu) => `<button onclick="fetch('?key=${k}&${q}',{method:'POST'}).then(()=>location.reload())">${chu}</button>`;
+  res.type("html").send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Video mẫu</title><body style="font:16px system-ui;max-width:700px;margin:0 auto;padding:12px">
+<h3>Video mẫu bot gửi khách (3 video mới chọn nhất)</h3>${dsMau().map((n) => o(`?key=${k}&mau=${n.slice(0, -4)}`, nut(`bo=${n.slice(0, -4)}`, "Bỏ"))).join("") || "<p>Chưa có mẫu.</p>"}
+<h3>Video đã làm gần đây</h3><p>Chỉ chọn video của chính bạn hoặc khách đã đồng ý; xem kỹ không lộ tên bệnh nhân trên màn hình.</p>
+${viec.map((n) => o(`?key=${k}&xem=${n}`, nut(`chon=${n}`, "Dùng làm mẫu"))).join("") || "<p>Chưa có video nào.</p>"}`);
+});
+app.post("/mau", (req, res) => {
+  if (!okKey(req.query.key)) return res.sendStatus(403);
+  if (tenViec(req.query.chon) && fs.existsSync(path.join(SA_DIR, req.query.chon, "video.mp4"))) {
+    fs.mkdirSync(MAU_DIR, { recursive: true });
+    fs.copyFileSync(path.join(SA_DIR, req.query.chon, "video.mp4"), path.join(MAU_DIR, `${Date.now()}.mp4`));
+  } else if (tenViec(req.query.bo)) fs.rmSync(path.join(MAU_DIR, req.query.bo + ".mp4"), { force: true });
+  else return res.sendStatus(400);
+  res.send("ok");
 });
 app.get("/nhac", (req, res) => {
   if (!okKey(req.query.key)) return res.sendStatus(403);
