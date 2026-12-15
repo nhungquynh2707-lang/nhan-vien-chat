@@ -588,8 +588,9 @@ async function reply(id, customerText, sendMot = sendFb) {
       " Các mục về cách nói chuyện (xưng hô, cách trả lời, không được nói) thì làm đúng như vậy:\n" + sheet.text;
     const nv = (u.nvNhan || []).filter((m) => Date.now() - m.luc < IDLE_RESET_MS);
     const nvGia = nv.length && "NHÂN VIÊN SHOP ĐÃ NHẮN KHÁCH NÀY (ưu tiên hơn bảng giá): " + nv.map((m) => `"${m.text}"`).join(", ") + ". Giá, giảm giá, phí ship, quà tặng nhân viên đã hứa thì làm ĐÚNG như vậy (ví dụ nhân viên giảm còn 730k thì báo và chốt 730k, ghi 730k vào luu_don), KHÔNG báo lại giá cũ, KHÔNG nói không giảm được.";
-    const km = Date.now() - (u.thongBaoLuc || 0) < 7 * 86400000 && `KHÁCH NÀY ĐÃ NHẬN TIN THÔNG BÁO KHUYẾN MÃI CỦA PAGE (dạng ảnh, ngày ${new Date(u.thongBaoLuc).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}): báo giá theo mục GIÁ KHUYẾN MÃI THEO TIN THÔNG BÁO trong hướng dẫn cửa hàng.`;
-    u.ctx = [km, TU_HOC && state.baiHoc && "BÀI HỌC TỪ NHÂN VIÊN SHOP (bot tự rút ra từ những lần nhân viên trả lời thay bot). Làm theo khi đúng tình huống. Giá, phí ship, khuyến mãi LUÔN theo kịch bản và cập nhật của chủ shop:\n" + state.baiHoc, capNhat, u.khach && khachQuen(u.khach), nvGia, ls].filter(Boolean).join("\n\n") || null;
+    const km = Date.now() - (u.thongBaoLuc || 0) < 7 * 86400000 && `KHÁCH NÀY ĐÃ NHẬN TIN THÔNG BÁO KHUYẾN MÃI CỦA PAGE (dạng ảnh, ngày ${new Date(u.thongBaoLuc).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}): báo giá theo mục GIÁ KHUYẾN MÃI CHO KHÁCH CŨ VÀ KHÁCH NHẬN TIN THÔNG BÁO trong hướng dẫn cửa hàng.`;
+    const cuMua = !u.khach && u.coDon && "KHÁCH CŨ ĐÃ MUA (page đã gửi đơn cho khách này): báo giá theo mục GIÁ KHUYẾN MÃI CHO KHÁCH CŨ VÀ KHÁCH NHẬN TIN THÔNG BÁO trong hướng dẫn cửa hàng.";
+    u.ctx = [km, cuMua, TU_HOC && state.baiHoc && "BÀI HỌC TỪ NHÂN VIÊN SHOP (bot tự rút ra từ những lần nhân viên trả lời thay bot). Làm theo khi đúng tình huống. Giá, phí ship, khuyến mãi LUÔN theo kịch bản và cập nhật của chủ shop:\n" + state.baiHoc, capNhat, u.khach && khachQuen(u.khach), nvGia, ls].filter(Boolean).join("\n\n") || null;
   }
   messages.push({ role: "user", content: await noiDungClaude(customerText) });
 
