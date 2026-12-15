@@ -68,6 +68,8 @@ function saveState() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => fs.writeFile(STATE_FILE, JSON.stringify(state), () => {}), 1000);
 }
+// Railway tắt bản cũ bằng SIGTERM khi triển khai bản mới: lưu trạng thái rồi thoát êm (thoát lỗi làm Railway gửi thư "Deployment crashed")
+process.on("SIGTERM", () => { try { clearTimeout(saveTimer); fs.writeFileSync(STATE_FILE, JSON.stringify(state)); } finally { process.exit(0); } });
 function user(id) {
   return (state.users[id] ??= { history: [], pausedUntil: 0, lastActive: 0 });
 }
