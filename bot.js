@@ -546,7 +546,9 @@ if (process.env.SHEET_URL) { capNhatSheet(); setInterval(capNhatSheet, 2 * 60000
 const tu = (w) => new RegExp(`(?<!\\p{L})(${w})(?!\\p{L})`, "iu");
 function xungHo(u) {
   const t = [...(u.gan || [])].reverse().find((m) => m.ai === "bot")?.text || "";
-  const co = t.replace(/chú ý/giu, "").match(tu("cô chú|cô|chú|bác|ông|bà"))?.[1].toLowerCase(); // bot gọi cô chú thì xưng "con" (chủ page 15/12/2026); không dò chữ "con" vì hay gặp "con sâu", "đều con"
+  const k = [...(u.gan || [])].reverse().find((m) => m.ai === "khach")?.text || ""; // khách tự xưng chú/cô ở tin mới nhất (ví dụ "cho chú mua 1 gói") thì theo khách, kể cả khi bot chưa nhắn gì (15/12/2026)
+  const lon = tu("cô chú|cô|chú|bác|ông|bà"), bo = (x) => x.replace(/chú ý/giu, "");
+  const co = (bo(k).match(lon) || bo(t).match(lon))?.[1].toLowerCase(); // bot gọi cô chú thì xưng "con" (chủ page 15/12/2026); không dò chữ "con" vì hay gặp "con sâu", "đều con"
   const xung = co ? "con" : "em";
   const goi = co
     || (/anh\s*\/\s*chị|anh chị/iu.test(t) ? "anh chị" : tu("anh").test(t) ? "anh" : tu("chị").test(t) ? "chị" : "anh chị");
