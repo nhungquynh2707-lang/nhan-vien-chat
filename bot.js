@@ -475,10 +475,10 @@ async function kiemPancake() {
 
 // ---------- Gọi Claude ----------
 // Câu chốt chủ page viết 06/12/2026 (trước là "Dạ! Để Nga chuẩn bị gửi hàng luôn ạ, Nga cảm ơn nhiều ạ.")
-// Chủ page 12/12/2026: câu chốt theo cách xưng hô, cháu → cô chú, em/Nga → anh chị
-const cauChot = (u) => { const { xung } = xungHo(u); return `Dạ! Để ${xung} chuẩn bị gửi hàng luôn ạ.\nCảm ơn và chúc ${xung === "cháu" ? "cô chú" : "anh chị"} thật nhiều sức khỏe`; };
+// Chủ page 12/12/2026: câu chốt theo cách xưng hô, con → cô chú, em → anh chị (15/12/2026: cháu đổi thành con, bỏ xưng Nga)
+const cauChot = (u) => { const { xung } = xungHo(u); return `Dạ! Để ${xung} chuẩn bị gửi hàng luôn ạ.\nCảm ơn và chúc ${xung === "con" ? "cô chú" : "anh chị"} thật nhiều sức khỏe`; };
 // Nhận ra câu chốt, cả câu cũ còn trong lịch sử chat
-const laChot = (s) => /Để (Nga|em|cháu) chuẩn bị gửi hàng/.test(s);
+const laChot = (s) => /Để (Nga|em|cháu|con) chuẩn bị gửi hàng/.test(s);
 const HANDOFF_TEXT = process.env.HANDOFF_TEXT || "Dạ anh/chị đợi em một chút, em chuyển nhân viên hỗ trợ mình ngay ạ.";
 // HANDOFF_SILENT=1: chuyển nhân viên mà không nhắn gì cho khách
 const baoChuyen = () => undefined; // page Nga: chuyển người thật thì bot im, không nhắn "chuyển nhân viên" (page không có nhân viên)
@@ -546,8 +546,9 @@ if (process.env.SHEET_URL) { capNhatSheet(); setInterval(capNhatSheet, 2 * 60000
 const tu = (w) => new RegExp(`(?<!\\p{L})(${w})(?!\\p{L})`, "iu");
 function xungHo(u) {
   const t = [...(u.gan || [])].reverse().find((m) => m.ai === "bot")?.text || "";
-  const xung = tu("cháu").test(t) ? "cháu" : /(?<!\p{L})Nga(?!\p{L})/u.test(t) ? "Nga" : "em";
-  const goi = (xung === "cháu" && t.match(tu("cô chú|cô|chú|bác|ông|bà"))?.[1].toLowerCase())
+  const co = t.replace(/chú ý/giu, "").match(tu("cô chú|cô|chú|bác|ông|bà"))?.[1].toLowerCase(); // bot gọi cô chú thì xưng "con" (chủ page 15/12/2026); không dò chữ "con" vì hay gặp "con sâu", "đều con"
+  const xung = co ? "con" : "em";
+  const goi = co
     || (/anh\s*\/\s*chị|anh chị/iu.test(t) ? "anh chị" : tu("anh").test(t) ? "anh" : tu("chị").test(t) ? "chị" : "anh chị");
   return { xung, goi };
 }
@@ -712,7 +713,7 @@ async function reply(id, customerText, sendMot = sendFb) {
     }
     // Khách còn đơn chưa nhận thì không xin đơn mới (chủ page dặn 08/12/2026, khách Hà Lương nhắc lại "mua ủng hộ 3 túi" bị xin lại SĐT/địa chỉ).
     // Vừa chốt dưới 30 phút thì vẫn cho sửa đơn (đổi số lượng) bằng luu_don.
-    if (step < 4 && donChuaNhan(u) && ((!calls.length && /(xin|cho (em|cháu|nga)|gửi cho).{0,40}(địa chỉ|số điện thoại|sđt)/i.test(text)) ||
+    if (step < 4 && donChuaNhan(u) && ((!calls.length && /(xin|cho (em|cháu|con|nga)|gửi cho).{0,40}(địa chỉ|số điện thoại|sđt)/i.test(text)) ||
       (luu && Date.now() - (u.chotLuc || 0) > 30 * 60000))) {
       console.log("[còn đơn chưa nhận, không xin đơn mới] khách", id);
       const nhac = `(Hệ thống, khách không thấy tin này) Khách đang có đơn chưa nhận${donCu ? " (" + donCu.noi_dung + ")" : ""}. KHÔNG xin SĐT/địa chỉ, KHÔNG lên đơn mới, KHÔNG nói câu chốt. Khách nhắc lại đơn đã đặt thì chỉ cảm ơn ngắn, nói đơn đang được gửi về. Khách hỏi đơn tới đâu thì tra đơn như bình thường. Khách nói rõ muốn mua thêm đơn khác thì gọi chuyen_nhan_vien với ly_do "khách còn đơn chưa nhận muốn mua thêm".`;
@@ -770,7 +771,7 @@ async function reply(id, customerText, sendMot = sendFb) {
       const chotText = (CHOT_TU_VIET && luu?.input?.loi_chot?.trim()) || cauChot(u);
       daGanNhan = true; // gắn nhãn + phiếu (có luu_don) ở cuối nhánh này
       // Khách cũ chốt bằng SĐT/địa chỉ đơn trước: đọc lại cho khách kiểm (chủ shop dặn 04/12/2026)
-      if (luu?.input?.khach_cu) await send(id, `dạ Nga gửi ${luu.input.noi_dung} về:\nSĐT: ${luu.input.sdt}\nĐịa chỉ: ${luu.input.dia_chi}`);
+      if (luu?.input?.khach_cu) await send(id, `dạ em gửi ${luu.input.noi_dung} về:\nSĐT: ${luu.input.sdt}\nĐịa chỉ: ${luu.input.dia_chi}`);
       // Chủ page dặn 06/12/2026: khách đặt luôn mà bot chưa báo giá lần nào thì báo tổng tiền trước câu chốt
       else if (luu && !daBaoGia(messages)) await send(id, `dạ ${xungHo(u).goi} lấy ${luu.input.noi_dung.replace(/(\d+)\.000\s*đ/g, "$1 ngàn")} ạ`); // chủ page 12/12/2026: bỏ chữ "đơn hàng", nghe như công ty
       await send(id, chotText);
@@ -923,7 +924,7 @@ async function handle(id, text) {
     state.hocTap = (state.hocTap || []).filter((c) => c.id !== id);
     saveState();
     console.log("[xóa dữ liệu] khách", id);
-    return sendFb(id, "dạ Nga đã xóa toàn bộ dữ liệu đã lưu (lịch sử trò chuyện, số điện thoại, địa chỉ) ạ.");
+    return sendFb(id, "dạ em đã xóa toàn bộ dữ liệu đã lưu (lịch sử trò chuyện, số điện thoại, địa chỉ) ạ.");
   }
   try {
     await typing(id);
@@ -941,7 +942,7 @@ async function handle(id, text) {
     user(id).history = [];
     saveState();
     if (e instanceof Anthropic.RateLimitError || e instanceof Anthropic.InternalServerError) {
-      await sendFb(id, "dạ đợi Nga một chút, Nga kiểm tra rồi trả lời ngay ạ.");
+      await sendFb(id, "dạ đợi em một chút, em kiểm tra rồi trả lời ngay ạ.");
     }
   }
 }
