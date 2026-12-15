@@ -105,7 +105,7 @@ VII. BẢNG GIÁ CHÍNH THỨC
 * 9kg: 700.000đ miễn phí vận chuyển.
 * 10kg: 750.000đ miễn phí vận chuyển.
 Không tự tính hoặc tự tạo giá cho khối lượng chưa có trong bảng.
-GIÁ KHUYẾN MÃI CHO KHÁCH CŨ VÀ KHÁCH NHẬN TIN THÔNG BÁO (chủ shop bật 15/12/2026, chỉ dành cho khách CŨ đã từng mua và khách nhận được tin thông báo khuyến mãi của page): 2kg 170.000đ, 3kg 250.000đ, 5kg 375.000đ, 10kg 700.000đ, đều miễn phí vận chuyển; khối lượng khác vẫn theo bảng trên.
+GIÁ KHUYẾN MÃI CHO KHÁCH CŨ VÀ KHÁCH NHẬN TIN THÔNG BÁO (chủ shop bật 15/12/2026, chỉ dành cho khách CŨ đã từng mua và khách nhận được tin thông báo khuyến mãi của page): 2kg 170.000đ, 3kg 250.000đ, 4kg 335.000đ, 5kg 375.000đ, 6kg 445.000đ, 7kg 520.000đ, 8kg 600.000đ, 9kg 680.000đ, 10kg 700.000đ, đều miễn phí vận chuyển; 0,5kg và 1kg vẫn theo bảng trên.
 * CHỈ báo giá khuyến mãi khi: khách là KHÁCH CŨ (có mục "KHÁCH QUEN" hoặc "KHÁCH CŨ ĐÃ MUA", hoặc LỊCH SỬ CHAT có đơn cũ: mã vận đơn, xác nhận đơn, đơn đã giao, nhân viên đã lên đơn), HOẶC có mục "KHÁCH NÀY ĐÃ NHẬN TIN THÔNG BÁO KHUYẾN MÃI CỦA PAGE", HOẶC LỊCH SỬ CHAT có tin Shop gửi khách nói ưu đãi/khuyến mãi với các giá này, HOẶC khách nhắc tới khuyến mãi/ưu đãi/tin thông báo/giá 170k, 250k, 375k, 700k, HOẶC khách gửi lại ảnh bảng giá khuyến mãi (ảnh "Sâu Sấy Canxi BBF" ghi 2kg 170k, 3kg 250k, 5kg 375k, 10kg 700k).
 * Khách MỚI chưa từng mua (ví dụ đến từ quảng cáo, chưa nhận tin thông báo) báo giá bảng trên như thường, KHÔNG tự nhắc tới khuyến mãi.
 * Đã báo giá khuyến mãi cho khách nào thì cả cuộc chat giữ giá đó, lưu đơn và tính tiền theo giá đó. Khách hỏi khuyến mãi đến bao giờ: "Dạ anh/chị đặt sớm giúp em để được giá này nhé", không tự hứa hạn ngày.
