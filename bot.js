@@ -318,6 +318,8 @@ async function lichSuChat(id) {
       trang = await fetch(trang.paging.next).then((x) => x.json());
       raw.push(...(trang.data ?? []));
     }
+    const tb = KM_TU && KM_DEN && raw.find((m) => { const t = Date.parse(m.created_time.replace(/\+0000$/, "Z")); return m.from?.id !== id && !m.message && t >= KM_TU && t <= KM_DEN; });
+    if (tb && !user(id).thongBaoLuc) { user(id).thongBaoLuc = Date.parse(tb.created_time.replace(/\+0000$/, "Z")); saveState(); console.log("[thông báo] khách", id, "đã nhận đợt thông báo (lịch sử chat)"); }
     const all = raw.filter((m) => m.message).reverse();
     // Khách quen: SĐT, địa chỉ thường nằm ở đơn cũ, xa hơn 20 tin gần nhất, nên nhặt riêng các tin đó
     const cu = all.slice(0, -20).filter((m) => THONG_TIN.test(m.message)).slice(-6); // cả tin Shop: khách cũ thường để nhân viên đọc lại SĐT, không tự gõ (Lê Tyna 14/12/2026)
@@ -586,7 +588,8 @@ async function reply(id, customerText, sendMot = sendFb) {
       " Các mục về cách nói chuyện (xưng hô, cách trả lời, không được nói) thì làm đúng như vậy:\n" + sheet.text;
     const nv = (u.nvNhan || []).filter((m) => Date.now() - m.luc < IDLE_RESET_MS);
     const nvGia = nv.length && "NHÂN VIÊN SHOP ĐÃ NHẮN KHÁCH NÀY (ưu tiên hơn bảng giá): " + nv.map((m) => `"${m.text}"`).join(", ") + ". Giá, giảm giá, phí ship, quà tặng nhân viên đã hứa thì làm ĐÚNG như vậy (ví dụ nhân viên giảm còn 730k thì báo và chốt 730k, ghi 730k vào luu_don), KHÔNG báo lại giá cũ, KHÔNG nói không giảm được.";
-    u.ctx = [TU_HOC && state.baiHoc && "BÀI HỌC TỪ NHÂN VIÊN SHOP (bot tự rút ra từ những lần nhân viên trả lời thay bot). Làm theo khi đúng tình huống. Giá, phí ship, khuyến mãi LUÔN theo kịch bản và cập nhật của chủ shop:\n" + state.baiHoc, capNhat, u.khach && khachQuen(u.khach), nvGia, ls].filter(Boolean).join("\n\n") || null;
+    const km = Date.now() - (u.thongBaoLuc || 0) < 7 * 86400000 && `KHÁCH NÀY ĐÃ NHẬN TIN THÔNG BÁO KHUYẾN MÃI CỦA PAGE (dạng ảnh, ngày ${new Date(u.thongBaoLuc).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}): báo giá theo mục GIÁ KHUYẾN MÃI THEO TIN THÔNG BÁO trong hướng dẫn cửa hàng.`;
+    u.ctx = [km, TU_HOC && state.baiHoc && "BÀI HỌC TỪ NHÂN VIÊN SHOP (bot tự rút ra từ những lần nhân viên trả lời thay bot). Làm theo khi đúng tình huống. Giá, phí ship, khuyến mãi LUÔN theo kịch bản và cập nhật của chủ shop:\n" + state.baiHoc, capNhat, u.khach && khachQuen(u.khach), nvGia, ls].filter(Boolean).join("\n\n") || null;
   }
   messages.push({ role: "user", content: await noiDungClaude(customerText) });
 
@@ -897,6 +900,7 @@ app.post("/webhook", (req, res) => {
       const msg = ev.message;
       if (msg?.is_echo) {
         // Tin do fanpage gửi. Không có nhãn của AI = người thật đang trả lời khách
+        if (msg.metadata !== BOT_TAG) thongBao(ev.recipient.id, msg);
         if (msg.metadata !== BOT_TAG && nguoiThat(ev.recipient.id, msg.app_id)) nvTraLoi(ev.recipient.id, "chủ shop tự trả lời", msg.text);
         continue;
       }
@@ -913,7 +917,7 @@ app.post("/webhook", (req, res) => {
       const msg = ev.message;
       if (!msg) continue;
       // Nhân viên trả lời qua Sapo (tin do trang gửi, không có nhãn AI): AI nhường khách này
-      if (msg.is_echo) { if (msg.metadata !== BOT_TAG && nguoiThat(ev.recipient.id, msg.app_id)) nvTraLoi(ev.recipient.id, `ứng dụng ${msg.app_id} trả lời khách`, msg.text); continue; }
+      if (msg.is_echo) { if (msg.metadata !== BOT_TAG) thongBao(ev.recipient.id, msg); if (msg.metadata !== BOT_TAG && nguoiThat(ev.recipient.id, msg.app_id)) nvTraLoi(ev.recipient.id, `ứng dụng ${msg.app_id} trả lời khách`, msg.text); continue; }
       // Chỉ giành khi bật GIANH_QUYEN=1, để khách thường vẫn do Sapo trả lời
       if (ev.sender?.id) { user(ev.sender.id).khachNhanLuc = Date.now(); user(ev.sender.id).trang = entry.id; ghiGan(ev.sender.id, "khach", msg.text); }
       if (!process.env.GIANH_QUYEN || !ev.sender?.id || user(ev.sender.id).pausedUntil > Date.now()) continue;
@@ -926,6 +930,22 @@ app.post("/webhook", (req, res) => {
 // gửi ngay trong vài giây sau tin khách, hoặc gửi trước khi khách nhắn gì (mở đầu cuộc chat từ quảng cáo).
 // Ứng dụng chỉ gửi tin tự động (không phải nhân viên): 556376998159104 gửi 3 tin chào ngay sau tin khách, có lúc chậm hơn 3 giây
 const APP_TU_DONG = (process.env.APP_TU_DONG ?? "556376998159104").split(",").map((x) => x.trim()).filter(Boolean);
+// Tin thông báo hàng loạt (chủ shop 15/12/2026): page gửi ảnh không kèm chữ cho khách đã im quá 24h. Bot không đọc được ảnh page gửi
+// nên ghi lại lúc khách nhận, để khi khách nhắn lại thì báo giá khuyến mãi theo kịch bản.
+// Lời chào quảng cáo (cùng ứng dụng, cũng là ảnh, có khi tới trước tin khách) chỉ đến lẻ tẻ; thông báo hàng loạt thì >= 10 khách trong 2 phút.
+let tbGan = [];
+function thongBao(id, msg) {
+  if (msg.text || !msg.attachments?.length || Date.now() - (user(id).khachNhanLuc || 0) < IDLE_RESET_MS) return;
+  const now = Date.now();
+  tbGan = [...tbGan.filter((x) => now - x.t < 120000), { id, t: now }];
+  if (tbGan.length < 10) return;
+  for (const x of tbGan) if (!user(x.id).thongBaoLuc || now - user(x.id).thongBaoLuc > 120000) { user(x.id).thongBaoLuc = x.t; console.log("[thông báo] khách", x.id, "nhận tin thông báo của page"); }
+  saveState();
+}
+// Đợt thông báo đã gửi trước khi có hàm trên (15/12/2026): KM_TU, KM_DEN = khoảng giờ gửi (ISO). lichSuChat thấy tin Shop không chữ trong khoảng đó
+// thì coi là khách nhận thông báo. Khách đã nhắn lại trong khoảng đó trước bản sửa: mở lại cuộc chat ở lượt sau để đọc lịch sử.
+const KM_TU = Date.parse(process.env.KM_TU || ""), KM_DEN = Date.parse(process.env.KM_DEN || "");
+if (KM_TU) { for (const u of Object.values(state.users)) if (u.lastActive >= KM_TU && !u.thongBaoLuc && !u.kmXet) { u.history = []; u.kmXet = true; } saveState(); }
 function nguoiThat(id, app) {
   const t = Date.now() - (user(id).khachNhanLuc || 0);
   const ok = t > 3000 && t < IDLE_RESET_MS && !APP_TU_DONG.includes(String(app)); // lời chào quảng cáo đến cùng lúc; AI khác (Sapo, Meta) mất ~4s trở lên
