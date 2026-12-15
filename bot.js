@@ -1291,7 +1291,9 @@ async function capNhatLaiLo() {
     console.log("[lãi lỗ] cập nhật", ngays.length, "ngày");
   } catch (e) { laiLoLoi = e.message; console.log("[lãi lỗ] lỗi:", e.message); }
 }
-if (process.env.POS_API_KEY && process.env.BAO_CAO_KEY) { setTimeout(capNhatLaiLo, 20000); setInterval(capNhatLaiLo, 30 * 60000); }
+if (process.env.POS_API_KEY && process.env.BAO_CAO_KEY) { setTimeout(capNhatLaiLo, 20000);
+  // Chạy đúng phút :00 và :30 (giờ VN lệch UTC tròn 7 tiếng) để báo cáo ra đúng 7h00 (chủ shop 15/12/2026); lỗi thì 30 phút sau thử lại
+  let phutLL; setInterval(() => { const p = Math.floor(Date.now() / 60000); if (p % 30 || p === phutLL) return; phutLL = p; capNhatLaiLo(); }, 20000); }
 app.get("/lai-lo.csv", (req, res) => {
   if (!process.env.BAO_CAO_KEY || req.query.key !== process.env.BAO_CAO_KEY) return res.sendStatus(403);
   if (!laiLoCsv) return res.status(503).send(laiLoLoi ? "Lỗi: " + laiLoLoi : "Đang tính, mở lại sau 2 phút");
