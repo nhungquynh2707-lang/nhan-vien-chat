@@ -208,13 +208,13 @@ const TOOLS = [
     name: "gui_anh",
     description: "Gửi ảnh thật của sản phẩm cho khách. " + (ANH_SHOP
       ? Object.entries(ANH_SHOP).map(([k, v]) => `${k}: ${v.mo_ta}`).join(". ")
-      : "san_pham: 2 ảnh sâu khô bốc trên tay. can_canh: sâu khô bẻ đôi giòn + sâu cận cảnh. dong_goi: túi zip đóng gói."),
+      : "san_pham: 2 ảnh sâu khô bốc trên tay. can_canh: sâu khô bẻ đôi giòn + sâu cận cảnh. dong_goi: túi zip đóng gói. bot_sau: ảnh bột sâu (sâu sấy canxi xay thành bột) trong túi zip và bốc trên tay, chỉ gửi khi khách hỏi về bột sâu."),
     strict: true,
     input_schema: {
       type: "object",
       additionalProperties: false,
       required: ["loai"],
-      properties: { loai: { type: "string", enum: ANH_SHOP ? Object.keys(ANH_SHOP) : ["san_pham", "can_canh", "dong_goi"] } },
+      properties: { loai: { type: "string", enum: ANH_SHOP ? Object.keys(ANH_SHOP) : ["san_pham", "can_canh", "dong_goi", "bot_sau"] } },
     },
   },
   {
@@ -335,6 +335,7 @@ const ANH = ANH_SHOP ? Object.fromEntries(Object.entries(ANH_SHOP).map(([k, v]) 
   san_pham: ["tren-tay-1.jpg", "tren-tay-2.jpg"],
   can_canh: ["be-doi.jpg", "can-canh-1.jpg"],
   dong_goi: ["tui-zip.jpg"],
+  bot_sau: ["bot-sau-1.jpg", "bot-sau-2.jpg", "bot-sau-3.jpg", "bot-sau-4.jpg", "bot-sau-5.jpg"], // chủ shop 16/12/2026
 };
 
 // ---------- Gắn nhãn Pancake khi chốt ----------
