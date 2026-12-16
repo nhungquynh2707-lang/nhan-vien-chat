@@ -547,8 +547,12 @@ const tu = (w) => new RegExp(`(?<!\\p{L})(${w})(?!\\p{L})`, "iu");
 function xungHo(u) {
   const t = [...(u.gan || [])].reverse().find((m) => m.ai === "bot")?.text || "";
   const k = [...(u.gan || [])].reverse().find((m) => m.ai === "khach")?.text || ""; // khách tự xưng chú/cô ở tin mới nhất (ví dụ "cho chú mua 1 gói") thì theo khách, kể cả khi bot chưa nhắn gì (15/12/2026)
-  const lon = tu("cô chú|cô|chú|bác|ông|bà"), bo = (x) => x.replace(/chú ý/giu, "");
-  const co = (bo(k).match(lon) || bo(t).match(lon))?.[1].toLowerCase(); // bot gọi cô chú thì xưng "con" (chủ page 15/12/2026); không dò chữ "con" vì hay gặp "con sâu", "đều con"
+  // Chỉ tính khi khách tự xưng / bot gọi khách là cô chú, không tính người khác được nhắc tới ("biếu bà ngoại", "bà con") (người dùng 16/12/2026)
+  const lon = "cô chú|cô|chú|bác|ông|bà", bo = (x) => x.replace(/chú ý/giu, "");
+  const khachXung = new RegExp(`(?:^|[,.!?;\\n]\\s*|(?<!\\p{L})(?:cho|giúp|giùm)\\s+)(${lon})(?=\\s+(?:\\d|mua|lấy|đặt|hỏi|xin|gửi|cần|muốn|nuôi|ở|thấy|nhận|có|không|đã|vừa|mới|cũng|thì|định|tính|một|hai|ba|năm|mấy)(?!\\p{L})|\\s*[,.!?]|\\s*$)`, "iu");
+  const botGoi = new RegExp(`(?<!\\p{L})(${lon})(?=\\s*(?:ơi|ạ|nha|nhé|nghen|cho con|cứ|yên tâm|[,.!?]|$))`, "iu");
+  const botXungCon = /(?<!\p{L})con\s+(xin|cảm ơn|cám ơn|gửi|nhận|biết ơn|mừng|vui|hiểu|kiểm tra|chuẩn bị|lên đơn|nhớ)/iu.test(t);
+  const co = (bo(k).match(khachXung) || bo(t).match(botGoi) || (botXungCon && bo(t).match(tu(lon))) || null)?.[1].toLowerCase(); // bot gọi cô chú thì xưng "con" (chủ page 15/12/2026); không dò chữ "con" vì hay gặp "con sâu", "đều con"
   const xung = co ? "con" : "em";
   const goi = co
     || (/anh\s*\/\s*chị|anh chị/iu.test(t) ? "anh chị" : tu("anh").test(t) ? "anh" : tu("chị").test(t) ? "chị" : "anh chị");
