@@ -411,6 +411,27 @@ async function ganNhanPancake(psid, tenNhan) {
   }
 }
 const pkDem = { ok: 0, loi: 0, phieu_ok: 0, phieu_loi: 0, loi_cuoi: null };
+// Khách bấm nút "Nhận ưu đãi" trong tin thông báo Pancake gửi (17/12/2026): Facebook chỉ báo cho Pancake, bot không nhận được gì.
+// Mỗi 30 giây đọc 60 cuộc chat mới nhất trên Pancake, cuộc nào khách vừa "Nhận ưu đãi" (15 phút gần đây) thì trả lời như khách nhắn.
+const daUuDai = new Map(); // psid -> lúc bấm đã xử lý
+async function quetUuDai() {
+  const tk = process.env.PANCAKE_TOKEN, trang = trangId;
+  if (!tk || !trang) return;
+  try {
+    const ds = await fetch(`${PK_API.replace("/v1/", "/v2/")}/${trang}/conversations?page_access_token=${encodeURIComponent(tk)}`).then((x) => x.json());
+    if (!ds.conversations) return console.error("[nhận ưu đãi] Pancake trả về:", JSON.stringify(ds).slice(0, 200));
+    for (const c of ds.conversations) {
+      const psid = String(c.from?.id || c.id.split("_")[1]), luc = c.updated_at || "";
+      if (!/^nhận ưu đãi$/i.test((c.snippet || "").trim()) || String(c.last_sent_by?.id) !== psid) continue;
+      if (!(Date.now() - Date.parse(luc.replace(/Z?$/, "Z")) < 15 * 60000) || daUuDai.get(psid) === luc) continue;
+      daUuDai.set(psid, luc);
+      Object.assign(user(psid), { khachNhanLuc: Date.now(), trang });
+      console.log("[nhận ưu đãi] khách", psid, "bấm nút nhận ưu đãi (đọc từ Pancake)");
+      trangHienTai.run(trang, () => enqueue(psid, "Nhận ưu đãi"));
+    }
+  } catch (e) { console.error("[nhận ưu đãi] lỗi đọc Pancake:", e.message); }
+}
+setInterval(quetUuDai, 30000);
 // Trang kiểm (không lộ mã, không lộ khách): mã có chạy không, có nhãn không, mã hội thoại có đúng dạng {trang}_{psid} không
 // ---------- Tra đơn trên Pancake POS (POS_API_KEY = API Key ở POS → Cấu hình → Nâng cao → Tích hợp bên thứ 3 → Webhook/API) ----------
 const POS_API = process.env.POS_API_URL || "https://pos.pages.fm/api/v1";
