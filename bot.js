@@ -412,7 +412,7 @@ async function ganNhanPancake(psid, tenNhan) {
 }
 const pkDem = { ok: 0, loi: 0, phieu_ok: 0, phieu_loi: 0, loi_cuoi: null };
 // Khách bấm nút "Nhận ưu đãi" trong tin thông báo Pancake gửi (17/12/2026): Facebook chỉ báo cho Pancake, bot không nhận được gì.
-// Mỗi 30 giây lật các trang cuộc chat Pancake mới cập nhật, lùi tới lần quét trước (lần đầu sau khi khởi động: 60 phút), tối đa 300 trang:
+// Mỗi 5 giây lật các trang cuộc chat Pancake mới cập nhật, lùi tới lần quét trước (lần đầu sau khi khởi động: 15 phút), tối đa 300 trang:
 // lúc page gửi tin thông báo, ~250 cuộc chat đổi mỗi phút nên chỉ đọc 60 cuộc đầu là sót khách (17/12/2026). Cuộc nào tin cuối là khách "Nhận ưu đãi"
 // (Pancake có khi ghi "[👍 Tên] Nhận ưu đãi") thì trả lời như khách nhắn; nhân viên/bot đã trả lời thì tin cuối là của page, bỏ qua.
 const daUuDai = new Map(); // psid -> lúc bấm đã xử lý
@@ -421,7 +421,7 @@ async function quetUuDai() {
   const tk = process.env.PANCAKE_TOKEN, trang = trangId;
   if (!tk || !trang || dangQuet) return;
   dangQuet = true;
-  const batDau = Date.now(), tu = quetTu || batDau - 60 * 60000;
+  const batDau = Date.now(), tu = quetTu || batDau - 15 * 60000;
   try {
     let sau = "", trangSo = 0, cuoi = "";
     for (; trangSo < 300; trangSo++) {
@@ -444,11 +444,11 @@ async function quetUuDai() {
       sau = cs.at(-1).id;
     }
     quetTu = batDau - 2 * 60000; // chừa 2 phút: Pancake có thể ghi updated_at trễ. shortcut: chạm 300 trang thì bỏ khúc cũ hơn, cần thì tăng trần
-    if (lanQuet++ < 6 || trangSo > 20) console.log("[nhận ưu đãi] quét", trangSo + 1, "trang Pancake, cuộc chat cũ nhất lúc", cuoi);
+    if (lanQuet++ < 6 || trangSo > 50) console.log("[nhận ưu đãi] quét", trangSo + 1, "trang Pancake, cuộc chat cũ nhất lúc", cuoi);
   } catch (e) { console.error("[nhận ưu đãi] lỗi đọc Pancake:", e.message); }
   finally { dangQuet = false; }
 }
-setInterval(quetUuDai, 30000);
+setInterval(quetUuDai, 5000); // 5 giây: dangQuet chặn chạy chồng, lúc gửi tin thông báo thì quét gần như liên tục
 // Trang kiểm (không lộ mã, không lộ khách): mã có chạy không, có nhãn không, mã hội thoại có đúng dạng {trang}_{psid} không
 // ---------- Tra đơn trên Pancake POS (POS_API_KEY = API Key ở POS → Cấu hình → Nâng cao → Tích hợp bên thứ 3 → Webhook/API) ----------
 const POS_API = process.env.POS_API_URL || "https://pos.pages.fm/api/v1";
