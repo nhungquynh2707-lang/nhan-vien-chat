@@ -1465,20 +1465,5 @@ app.get("/bai-hoc", (req, res) => {
 });
 
 app.get("/", (_req, res) => res.send("Nhân viên chat đang chạy"));
-// THỬ 17/12/2026 (gỡ sau khi thử): gửi giá ưu đãi cho 10 khách đã nhận tin thông báo hôm nay mà chưa bấm nút, xem Facebook có cho gửi không. Chạy 1 lần.
-daNapMa.then(() => setTimeout(async () => {
-  if (state.thuUuDai) return;
-  state.thuUuDai = Date.now(); saveState();
-  const now = Date.now();
-  const ds = Object.entries(state.users).filter(([id, u]) => /^\d+$/.test(id) && now - (u.thongBaoLuc || 0) < 6 * 3600000 && !((u.khachNhanLuc || 0) > u.thongBaoLuc) && !u.coDon && !(u.pausedUntil > now) && (!u.trang || u.trang === trangChinh))
-    .sort((a, b) => b[1].thongBaoLuc - a[1].thongBaoLuc).slice(0, 10);
-  console.log("[thử ưu đãi] chọn", ds.length, "khách");
-  for (const [id] of ds) {
-    const r = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/me/messages?access_token=${tok(id)}`, { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ recipient: { id }, messaging_type: "RESPONSE", message: { text: "Dạ ưu đãi cho anh/chị đây ạ: 2kg 170k, 3kg 250k, 5kg 375k, 10kg 700k, đều miễn phí vận chuyển. Anh/chị lấy mấy ký để em lên đơn ạ?", metadata: BOT_TAG } }) }).then((x) => x.json()).catch((e) => ({ error: { message: e.message } }));
-    console.log("[thử ưu đãi] khách", id, r.message_id ? "GỬI ĐƯỢC" : `KHÔNG GỬI ĐƯỢC: ${r.error?.code}/${r.error?.error_subcode} ${r.error?.message}`);
-    if (r.message_id) ghiGan(id, "bot", "Dạ ưu đãi cho anh/chị đây ạ: 2kg 170k, 3kg 250k, 5kg 375k, 10kg 700k, đều miễn phí vận chuyển. Anh/chị lấy mấy ký để em lên đơn ạ?");
-  }
-}, 20000));
 app.get("/pancake", async (_req, res) => res.json(await kiemPancake()));
 app.listen(Number(PORT), () => console.log(`Đang chạy ở cổng ${PORT}, mô hình ${MODEL}`));
