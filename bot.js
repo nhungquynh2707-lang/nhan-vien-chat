@@ -31,12 +31,12 @@ let trangChinh = null; // page của PAGE_ACCESS_TOKEN: Pancake chỉ dùng cho 
 const tok = (id) => MA_TRANG.get(trangHienTai.getStore() ?? state.users?.[id]?.trang) ?? PAGE_ACCESS_TOKEN;
 const khacTrangChinh = () => { const t = trangHienTai.getStore(); return !!(t && trangChinh && t !== trangChinh); };
 // Tự cho page gửi đủ 5 loại tin về bot (khỏi bấm "Thêm đăng ký" trên trang ứng dụng Meta)
-const dangKyTrang = (p, ma, ten) => fetch(`${process.env.GRAPH_URL || "https://graph.facebook.com"}/${GRAPH_VERSION}/${p.id}/subscribed_apps`, { method: "POST", body: new URLSearchParams({ subscribed_fields: "messages,messaging_postbacks,message_echoes,standby,messaging_handovers", access_token: ma }) })
+const dangKyTrang = (p, ma, ten) => fetch(`${process.env.GRAPH_URL || "https://graph.facebook.com"}/${GRAPH_VERSION}/${p.id}/subscribed_apps`, { method: "POST", body: new URLSearchParams({ subscribed_fields: "messages,messaging_postbacks,message_echoes,standby,messaging_handovers,messaging_optins" + (process.env.BINH_LUAN ? ",feed" : ""), access_token: ma }) })
   .then((r) => r.json()).then((r) => console.log("[nhiều page]", ten, "đăng ký nhận tin:", r.success ? "xong" : r.error?.message));
 // reply() chờ nạp xong mã: tin tới lúc vừa khởi động không bị gửi nhầm bằng mã page chính
 const daNapMa = Promise.all(Object.entries(process.env).filter(([ten, ma]) => /^PAGE_ACCESS_TOKEN(_\d+)?$/.test(ten) && ma).map(([ten, ma]) =>
   fetch(`${process.env.GRAPH_URL || "https://graph.facebook.com"}/${GRAPH_VERSION}/debug_token?input_token=${ma.trim()}&access_token=${ma.trim()}`, { signal: AbortSignal.timeout(10000) }).then((r) => r.json()).then((r) => ({ id: r.data?.profile_id, name: r.data?.application, error: r.error ?? (r.data?.is_valid === false ? { message: "mã hết hạn hoặc sai" } : null) }))
-    .then((p) => { if (!p.id) return console.warn("[nhiều page]", ten, "lỗi:", p.error?.message); MA_TRANG.set(p.id, ma.trim()); DUOI_TRANG.set(p.id, ten.slice("PAGE_ACCESS_TOKEN".length)); if (ten === "PAGE_ACCESS_TOKEN") { trangChinh = p.id; trangId ??= p.id; } console.log("[nhiều page]", ten, "→", p.name, p.id); if (ten !== "PAGE_ACCESS_TOKEN") return dangKyTrang(p, ma.trim(), ten); })
+    .then((p) => { if (!p.id) return console.warn("[nhiều page]", ten, "lỗi:", p.error?.message); MA_TRANG.set(p.id, ma.trim()); DUOI_TRANG.set(p.id, ten.slice("PAGE_ACCESS_TOKEN".length)); if (ten === "PAGE_ACCESS_TOKEN") { trangChinh = p.id; trangId ??= p.id; } console.log("[nhiều page]", ten, "→", p.name, p.id); return dangKyTrang(p, ma.trim(), ten); })
     .catch((e) => console.warn("[nhiều page]", ten, "lỗi:", e.message))));
 if (!PAGE_ACCESS_TOKEN || !APP_SECRET) console.warn("Chưa có PAGE_ACCESS_TOKEN / APP_SECRET: chưa nhận tin từ fanpage, chỉ dùng được trang /thu");
 
@@ -783,6 +783,8 @@ async function graph(body, guiLai = false) {
     const loi = await r.text();
     // 2018300: ứng dụng khác (tin tự động) đang giữ cuộc chat → giành lại rồi gửi lại một lần (trả lại sau lượt trả lời)
     if (!guiLai && loi.includes("2018300") && body.recipient?.id && (await layQuyen(body.recipient.id))) return graph(body, true);
+    const ma = state.users?.[body.recipient?.id]?.maUuDai;
+    if (!guiLai && loi.includes("2018278") && ma && body.message) { const { messaging_type, ...b } = body; return graph({ ...b, recipient: { notification_messages_token: ma } }, true); }
     console.error("Lỗi gửi tin Facebook:", r.status, loi);
   }
   else if (body.message) console.log("[đã gửi] tin cho khách", body.recipient.id);
@@ -915,10 +917,12 @@ app.post("/webhook", (req, res) => {
       ghiGan(id, "khach", msg?.text);
       if (msg?.text || msg?.attachments) enqueue(id, noiDung(msg));
       else if (ev.postback) enqueue(id, ev.postback.title || ev.postback.payload || "Bắt đầu");
+      else if (nhanUuDai(id, ev.optin)) enqueue(id, "Nhận ưu đãi");
     }
     // Tin "dự bị": ứng dụng khác đang giữ quyền nhận tin chính. Giành quyền rồi mới trả lời.
     for (const ev of entry.standby ?? []) {
       const msg = ev.message;
+      if (!msg && nhanUuDai(ev.sender?.id, ev.optin) && process.env.GIANH_QUYEN && !(user(ev.sender.id).pausedUntil > Date.now())) takeThread(ev.sender.id, "Nhận ưu đãi");
       if (!msg) continue;
       // Nhân viên trả lời qua Sapo (tin do trang gửi, không có nhãn AI): AI nhường khách này
       if (msg.is_echo) { if (msg.metadata !== BOT_TAG) thongBao(ev.recipient.id, msg); if (msg.metadata !== BOT_TAG && nguoiThat(ev.recipient.id, msg.app_id)) nvTraLoi(ev.recipient.id, `ứng dụng ${msg.app_id} trả lời khách`, msg.text); continue; }
@@ -955,6 +959,15 @@ function nguoiThat(id, app) {
   const ok = t > 3000 && t < IDLE_RESET_MS && !APP_TU_DONG.includes(String(app)); // lời chào quảng cáo đến cùng lúc; AI khác (Sapo, Meta) mất ~4s trở lên
   if (!ok) console.log("[bỏ qua] tin tự động của trang gửi khách", id, app ? "từ ứng dụng " + app : "");
   return ok;
+}
+
+// Khách bấm nút "Nhận ưu đãi" trong tin thông báo của page (17/12/2026): Facebook gửi sự kiện optin, Pancake hiện thành chữ "Nhận ưu đãi".
+// Giữ mã đăng ký để gửi được khi khách đã im quá 24 giờ.
+function nhanUuDai(id, o) {
+  if (!id || o?.type !== "notification_messages" || o.notification_messages_status === "STOP_NOTIFICATIONS") return false;
+  if (o.notification_messages_token) { user(id).maUuDai = o.notification_messages_token; saveState(); }
+  console.log("[nhận ưu đãi] khách", id, "bấm nút nhận ưu đãi");
+  return true;
 }
 
 // Vẫy tay, like, nhãn dán đến dưới dạng ảnh có sticker_id: coi là lời chào
@@ -1047,7 +1060,7 @@ app.get("/kiemtra", async (req, res) => {
   const g = (path, opts) =>
     fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${path}${path.includes("?") ? "&" : "?"}access_token=${PAGE_ACCESS_TOKEN}`, opts).then((r) => r.json());
   const out = {};
-  if (req.query.dangky) out.dang_ky_lai = await g(`me/subscribed_apps?subscribed_fields=messages,messaging_postbacks,message_echoes,standby,messaging_handovers${process.env.BINH_LUAN ? ",feed" : ""}`, { method: "POST" });
+  if (req.query.dangky) out.dang_ky_lai = await g(`me/subscribed_apps?subscribed_fields=messages,messaging_postbacks,message_echoes,standby,messaging_handovers,messaging_optins${process.env.BINH_LUAN ? ",feed" : ""}`, { method: "POST" });
   // debug_token cho biết mã này thuộc trang nào (profile_id) mà không cần quyền đọc trang; chỉ trả ID, không trả mã
   const d = (await g(`debug_token?input_token=${PAGE_ACCESS_TOKEN}`)).data ?? {};
   out.trang = { id_trang: d.profile_id, ung_dung: d.app_id, loai_ma: d.type, hop_le: d.is_valid, quyen: d.scopes };
