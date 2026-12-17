@@ -443,7 +443,7 @@ async function quetUuDai() {
       if (het) break;
       sau = cs.at(-1).id;
     }
-    quetTu = batDau - 2 * 60000; // chừa 2 phút: Pancake có thể ghi updated_at trễ. shortcut: chạm 300 trang thì bỏ khúc cũ hơn, cần thì tăng trần
+    quetTu = batDau - 45000; // chừa 45 giây: Pancake có thể ghi updated_at trễ (2 phút thì lúc gửi tin thông báo mỗi lượt phải đọc lại ~10 trang). shortcut: chạm 300 trang thì bỏ khúc cũ hơn, cần thì tăng trần
     if (lanQuet++ < 6 || trangSo > 50) console.log("[nhận ưu đãi] quét", trangSo + 1, "trang Pancake, cuộc chat cũ nhất lúc", cuoi);
   } catch (e) { console.error("[nhận ưu đãi] lỗi đọc Pancake:", e.message); }
   finally { dangQuet = false; }
