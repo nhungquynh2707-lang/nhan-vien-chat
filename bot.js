@@ -412,17 +412,19 @@ async function ganNhanPancake(psid, tenNhan) {
 }
 const pkDem = { ok: 0, loi: 0, phieu_ok: 0, phieu_loi: 0, loi_cuoi: null };
 // Khách bấm nút "Nhận ưu đãi" trong tin thông báo Pancake gửi (17/12/2026): Facebook chỉ báo cho Pancake, bot không nhận được gì.
-// Mỗi 30 giây lật các trang cuộc chat Pancake mới cập nhật, tới hết 60 phút gần đây (tối đa 20 trang): lúc page gửi tin thông báo,
-// hàng trăm cuộc chat đổi mỗi phút nên chỉ đọc 60 cuộc đầu là sót khách (17/12/2026). Cuộc nào tin cuối là khách "Nhận ưu đãi"
+// Mỗi 30 giây lật các trang cuộc chat Pancake mới cập nhật, lùi tới lần quét trước (lần đầu sau khi khởi động: 60 phút), tối đa 300 trang:
+// lúc page gửi tin thông báo, ~250 cuộc chat đổi mỗi phút nên chỉ đọc 60 cuộc đầu là sót khách (17/12/2026). Cuộc nào tin cuối là khách "Nhận ưu đãi"
 // (Pancake có khi ghi "[👍 Tên] Nhận ưu đãi") thì trả lời như khách nhắn; nhân viên/bot đã trả lời thì tin cuối là của page, bỏ qua.
 const daUuDai = new Map(); // psid -> lúc bấm đã xử lý
-let lanQuet = 0;
+let lanQuet = 0, quetTu = 0, dangQuet = false;
 async function quetUuDai() {
   const tk = process.env.PANCAKE_TOKEN, trang = trangId;
-  if (!tk || !trang) return;
+  if (!tk || !trang || dangQuet) return;
+  dangQuet = true;
+  const batDau = Date.now(), tu = quetTu || batDau - 60 * 60000;
   try {
     let sau = "", trangSo = 0, cuoi = "";
-    for (; trangSo < 20; trangSo++) {
+    for (; trangSo < 300; trangSo++) {
       const ds = await fetch(`${PK_API.replace("/v1/", "/v2/")}/${trang}/conversations?page_access_token=${encodeURIComponent(tk)}${sau && `&last_conversation_id=${sau}`}`).then((x) => x.json());
       if (!ds.conversations) return console.error("[nhận ưu đãi] Pancake trả về:", JSON.stringify(ds).slice(0, 200));
       const cs = ds.conversations;
@@ -431,7 +433,7 @@ async function quetUuDai() {
       let het = false;
       for (const c of cs) {
         const psid = String(c.from?.id || c.id.split("_")[1]), luc = c.updated_at || "";
-        if (!(Date.now() - Date.parse(luc.replace(/Z?$/, "Z")) < 60 * 60000)) { het = true; continue; }
+        if (!(Date.parse(luc.replace(/Z?$/, "Z")) >= tu)) { het = true; continue; }
         if (!/(^|\]\s*)nhận ưu đãi$/i.test((c.snippet || "").trim()) || String(c.last_sent_by?.id) !== psid || daUuDai.get(psid) === luc) continue;
         daUuDai.set(psid, luc);
         Object.assign(user(psid), { khachNhanLuc: Date.now(), trang });
@@ -441,8 +443,10 @@ async function quetUuDai() {
       if (het) break;
       sau = cs.at(-1).id;
     }
-    if (lanQuet++ < 6) console.log("[nhận ưu đãi] quét", trangSo + 1, "trang Pancake, cuộc chat cũ nhất lúc", cuoi);
+    quetTu = batDau - 2 * 60000; // chừa 2 phút: Pancake có thể ghi updated_at trễ. shortcut: chạm 300 trang thì bỏ khúc cũ hơn, cần thì tăng trần
+    if (lanQuet++ < 6 || trangSo > 20) console.log("[nhận ưu đãi] quét", trangSo + 1, "trang Pancake, cuộc chat cũ nhất lúc", cuoi);
   } catch (e) { console.error("[nhận ưu đãi] lỗi đọc Pancake:", e.message); }
+  finally { dangQuet = false; }
 }
 setInterval(quetUuDai, 30000);
 // Trang kiểm (không lộ mã, không lộ khách): mã có chạy không, có nhãn không, mã hội thoại có đúng dạng {trang}_{psid} không
