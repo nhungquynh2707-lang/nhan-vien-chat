@@ -600,7 +600,7 @@ async function reply(id, customerText, sendMot = sendFb) {
     // Khách đã có đơn trước (SĐT lấy từ đơn cũ/lịch sử chat, khách không gõ lại trong cuộc chat này): KHÔNG tự chốt đơn mới,
     // chuyển nhân viên kiểm tra (Huyền Châu 08/12/2026: khách bấm lại quảng cáo "Mua một hộp", bot chốt trùng đơn đã gửi)
     const so9 = String(luu?.input?.sdt || "").replace(/\D/g, "").slice(-9);
-    if (luu && so9.length === 9 && step < 4 && (u.khach || (u.ctx || "").replace(/\D/g, "").includes(so9)) &&
+    if (luu && so9.length === 9 && step < 4 && (u.khach || (/SPXVN|Xác nhận đơn|giao thành công|chuẩn bị và gửi/i.test(u.ctx || "") && (u.ctx || "").replace(/\D/g, "").includes(so9))) &&
       !messages.some((m) => m.role === "user" && JSON.stringify(m.content).replace(/\D/g, "").includes(so9))) {
       console.log("[khách đã có đơn, không chốt] khách", id);
       messages.push({ role: "user", content: calls.map((c) => ({ type: "tool_result", tool_use_id: c.id, is_error: true,
